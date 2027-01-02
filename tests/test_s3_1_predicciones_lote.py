@@ -21,6 +21,7 @@ from api.routes.predicciones import (
     get_escenarios_precio,
     get_prediccion_baja,
 )
+from services.ml.baja_model import MODEL_NAME, MODEL_NAME_LOTE
 from services.ml.pricing_scenarios import get_price_scenarios
 from services.ml.scoring import LoteDesconocidoError, prediccion_baja
 
@@ -144,6 +145,9 @@ class _FakePricing:
             for index in range(40)
         ][:limit]
 
+    def nombres(self, ids: list[str]) -> dict[str, tuple[str | None, str | None]]:
+        return {}
+
 
 _LOTE = {"id": 7, "numero": "2", "importe": 40_000.0}
 
@@ -191,6 +195,12 @@ def _prediccion(p50: float = 0.20, model_version: int | None = 3) -> dict[str, A
 
 
 @pytest.fixture(autouse=True)
+def _sin_registro_de_modelos() -> Iterator[None]:
+    with patch("services.ml.scoring.merece_cifra", return_value=False):
+        yield
+
+
+@pytest.fixture(autouse=True)
 def tarifas() -> Iterator[MagicMock]:
     with patch("services.ml.pricing_scenarios._tarifas_del_pliego", return_value=[]) as leer:
         yield leer
@@ -205,6 +215,7 @@ def test_sin_lote_la_respuesta_es_exactamente_la_de_antes() -> None:
     assert result is not None
     servido = json.loads(result.model_dump_json())
     assert [e["banda"] for e in servido.pop("por_competencia")] == ["1", "2-4", "5+"]
+    assert len(servido.pop("comparables")) == 20
     previos = {clave: valor for clave, valor in servido.items() if clave not in _ADITIVOS}
     assert previos == _GOLDEN_SIN_LOTE
     assert list(previos) == list(_GOLDEN_SIN_LOTE)
@@ -346,6 +357,17 @@ def test_la_prediccion_del_lote_declara_su_ambito(
     assert data["prediccion_ambito"] == ambito
     assert (data["lote_id"], data["lote_numero"]) == (7, "2")
     assert (data["p50"], data["serving"]) == (p50, serving)
+
+
+@pytest.mark.parametrize("modelo", [MODEL_NAME, MODEL_NAME_LOTE])
+def test_cada_ambito_lo_juzga_su_modelo(modelo: str) -> None:
+    """La cifra única del lote la merece el modelo por lote, no el del expediente."""
+    with patch("services.ml.scoring.merece_cifra", side_effect=lambda nombre, _v: nombre == modelo):
+        del_lote = _baja(pred_lote=_prediccion(), pred_agregada=_prediccion())
+        agregada = _baja(pred_lote=None, pred_agregada=_prediccion())
+
+    assert del_lote.get("p50_fiable", False) is (modelo == MODEL_NAME_LOTE)
+    assert agregada.get("p50_fiable", False) is (modelo == MODEL_NAME)
 
 
 def test_la_baja_real_del_lote_se_divide_entre_el_importe_del_lote() -> None:

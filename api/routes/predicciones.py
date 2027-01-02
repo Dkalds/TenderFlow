@@ -1,7 +1,8 @@
 """Rutas de predicciones ML (Fase 6, RFC 20260611-2).
 
-- ``GET /licitaciones/{id}/prediccion-baja`` — intervalo p10/p50/p90 de la
-  baja esperada, materializado por el batch nocturno. Toda predicción expone
+- ``GET /licitaciones/{id}/prediccion-baja`` — intervalo p10-p90 de la baja
+  estimada, materializado por el batch nocturno; ``p50`` solo vale como cifra
+  si ``p50_fiable``. Toda predicción expone
   ``model_version`` y ``computed_at`` (trazabilidad anti-"número mágico");
   ``model_version`` NULL = baseline histórico, no modelo. Si la licitación
   ya está adjudicada, además incluye ``baja_real``/``importe_adjudicado``
@@ -23,7 +24,7 @@ agregado, no un cambio de unidad.
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from api.cache_http import cache_response
 from api.concurrency import run_db
@@ -61,6 +62,8 @@ class PrediccionBajaLote(BaseModel):
     serving: str
     #: P(adjudicar sin baja) del lote, ADITIVO (v173). Ver ``PrediccionBajaResult``.
     prob_sin_baja: float | None = None
+    #: ADITIVO. Ver ``PrediccionBajaResult``.
+    p50_fiable: bool = False
 
 
 class PrediccionBajaResult(BaseModel):
@@ -111,6 +114,14 @@ class PrediccionBajaResult(BaseModel):
     #: el baseline no la da. Es independiente del intervalo: p10..p90 describen
     #: la baja contando también los casos sin baja.
     prob_sin_baja: float | None = None
+    #: ADITIVO. Lo decide ``services.ml.vigilancia.version_con_cifra``.
+    p50_fiable: bool = Field(
+        default=False,
+        description=(
+            "true si la mediana de esta versión falla al menos un 10 % menos que la de su "
+            "segmento. Si falta o es false, usa el intervalo p10-p90 y no p50 como cifra suelta."
+        ),
+    )
 
     @field_validator("model_version", mode="before")
     @classmethod
@@ -120,7 +131,7 @@ class PrediccionBajaResult(BaseModel):
 
 @router.get(
     "/licitaciones/{licitacion_id:path}/prediccion-baja",
-    summary="Intervalo de baja esperada (p10/p50/p90)",
+    summary="Intervalo estimado de baja (p10-p90)",
     responses={404: {"description": "Sin predicción para esa licitación"}},
     # Los bloques son condicionales (ver el docstring del DTO): la ausencia de
     # `p50` significa "el batch nunca scoreó esta licitación", distinto de un

@@ -63,10 +63,13 @@ _DE_OTRAS_TABLAS: Final = (
         "WHERE g.licitacion_id = licitaciones.id_externo AND (g.tipo_codigo = '2' "
         "OR (g.tipo_codigo IS NULL AND g.descripcion = 'Garantía definitiva'))",
     ),
-    (
-        "baja_p50",
-        "SELECT p.p50 FROM predicciones_baja p "
-        "WHERE p.licitacion_id = licitaciones.id_externo AND p.lote_numero IS NULL",
+    *(
+        (
+            f"baja_{campo}",
+            f"SELECT p.{campo} FROM predicciones_baja p "
+            "WHERE p.licitacion_id = licitaciones.id_externo AND p.lote_numero IS NULL",
+        )
+        for campo in ("p10", "p50", "p90", "model_version")
     ),
     (
         "ofertas_esperadas",

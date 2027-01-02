@@ -3836,7 +3836,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Intervalo de baja esperada (p10/p50/p90) */
+        /** Intervalo estimado de baja (p10-p90) */
         get: operations["get_prediccion_baja_api_v1_licitaciones__licitacion_id__prediccion_baja_get"];
         put?: never;
         post?: never;
@@ -10461,6 +10461,26 @@ export interface components {
             url?: string | null;
         };
         /**
+         * ContratoComparable
+         * @description Uno de los contratos de la cohorte: lo que se cuenta se puede abrir.
+         */
+        ContratoComparable: {
+            /** Discount */
+            discount: number;
+            /** Fecha Adjudicacion */
+            fecha_adjudicacion?: string | null;
+            /** Licitacion Id */
+            licitacion_id: string;
+            /** Lote Numero */
+            lote_numero?: string | null;
+            /** Organo Contratacion */
+            organo_contratacion?: string | null;
+            /** Presupuesto Eur */
+            presupuesto_eur: number;
+            /** Titulo */
+            titulo?: string | null;
+        };
+        /**
          * ContratoCumbre
          * @description Un contrato ganado o una oferta presentada, con lo que hace falta para pintarlo.
          */
@@ -14864,8 +14884,15 @@ export interface components {
         LicitacionEnPlazo: {
             /** Admite Prorroga */
             admite_prorroga?: boolean | null;
-            /** Baja Esperada Pct */
+            /** Baja Desde Pct */
+            baja_desde_pct?: number | null;
+            /**
+             * Baja Esperada Pct
+             * @description Baja estimada, para ordenar y acotar: la mediana del modelo, o la media de lo ya adjudicado donde el modelo no llega. Si vienen baja_desde_pct y baja_hasta_pct, enseña ese intervalo y no esta cifra suelta.
+             */
             baja_esperada_pct?: number | null;
+            /** Baja Hasta Pct */
+            baja_hasta_pct?: number | null;
             /** Band */
             band?: string | null;
             /** Ccaa */
@@ -18591,6 +18618,11 @@ export interface components {
             p10: number;
             /** P50 */
             p50: number;
+            /**
+             * P50 Fiable
+             * @default false
+             */
+            p50_fiable: boolean;
             /** P90 */
             p90: number;
             /** Prob Sin Baja */
@@ -18628,6 +18660,12 @@ export interface components {
             p10?: number | null;
             /** P50 */
             p50?: number | null;
+            /**
+             * P50 Fiable
+             * @description true si la mediana de esta versión falla al menos un 10 % menos que la de su segmento. Si falta o es false, usa el intervalo p10-p90 y no p50 como cifra suelta.
+             * @default false
+             */
+            p50_fiable: boolean;
             /** P90 */
             p90?: number | null;
             /** Prediccion Ambito */
@@ -18988,6 +19026,8 @@ export interface components {
             base: string;
             /** Cohort */
             cohort?: string[];
+            /** Comparables */
+            comparables?: components["schemas"]["ContratoComparable"][];
             /**
              * Disclaimer
              * @default Estos escenarios NO son una P(ganar) causal ni garantizan adjudicación. Son referencias descriptivas del histórico observado; no incluyen ofertas perdedoras.
@@ -22350,6 +22390,8 @@ export interface components {
         SimulacionPrecio: {
             /** Baja Media */
             baja_media?: number | null;
+            /** Baja Mejor Oferta */
+            baja_mejor_oferta?: number | null;
             /** Baja Referencia */
             baja_referencia?: number | null;
             /** Corte Tecnico Pct */
@@ -22366,6 +22408,11 @@ export interface components {
             licitacion_id: string;
             /** Lote Numero */
             lote_numero?: string | null;
+            /**
+             * Otras Formulas
+             * @default 0
+             */
+            otras_formulas: number;
             /**
              * Peso De Ted
              * @default false
@@ -34145,7 +34192,7 @@ export interface operations {
             query?: {
                 /** @description Bajas a simular, en tanto por uno (0.12 = 12 %). Repetible. Sin ninguna se usan los escenarios de referencia 5/10/15/20/25 %. */
                 baja?: number[];
-                /** @description Baja del rival contra el que medirse (p. ej. el p90 de la predicción) */
+                /** @description Baja del rival contra el que medirse (p. ej. la del incumbente) */
                 baja_referencia?: number | null;
                 /** @description Baja media esperada de las ofertas. Solo cuenta si el pliego mide la temeridad sobre la media (art. 85 RGLCAP); sin ella ese umbral no se marca. */
                 baja_media?: number | null;

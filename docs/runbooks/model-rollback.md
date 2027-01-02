@@ -128,6 +128,13 @@ Decisiones que siguen rigiendo:
   retiró el 2027-01-02. Validando solo con los contratos que de verdad se puntúan, v9 a v12 ganan
   entre un 3,5 y un 4 %, unas cuatro veces su dispersión, y ninguna podía sustituir a la v8, que
   acierta lo mismo y deja el 58 % de las bajas reales por encima de p50.
+- **Ese 10 % sigue para enseñar la mediana como cifra** (`MEJORA_PARA_CIFRA`, en
+  `services.ml.vigilancia.version_con_cifra`; campo `p50_fiable` de `prediccion-baja`), y se
+  decide solo: la versión activa lo ganó al entrenarse y lo confirma al menos una medida
+  posterior, la del último entrenamiento que se comparó con ella (`mae_p50_activa` frente a
+  `mae_baseline_activa`) o la vigilancia (`n` ≥ 100), sin que ninguna lo baje. Si no, se enseñan
+  los contratos parecidos y el intervalo. Los entrenamientos hasta la v12 no registran
+  `mae_baseline_activa`, así que no confirman nada.
 - **No volver a la cobertura total del intervalo** (`cobertura_intervalo_80`, la del RFC): el
   28 % de las bajas de PLACSP son exactamente 0 y caen sobre `p10 = 0`, así que hasta el
   intervalo perfecto cubre más del 80 %. Por lo mismo, el offset conformal es uno por extremo.

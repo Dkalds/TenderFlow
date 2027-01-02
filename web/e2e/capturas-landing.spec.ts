@@ -180,10 +180,14 @@ test.describe("Capturas de la landing", () => {
       await page.setViewportSize(FICHA);
       await page.goto(`/detalle?lic=${SEED_LICITACION.radarId}`);
       const bloque = page.locator("#ficha-competencia");
-      const tabla = bloque.getByRole("table", { name: "Puntos de precio por baja de referencia" });
+      const tabla = bloque.getByRole("table", { name: /^Lo que da cada baja/ });
       await tabla.waitFor();
 
-      const precio = await recortarFicha(page, bloque.getByRole("heading", { name: "Baja esperada" }), tabla);
+      const precio = await recortarFicha(
+        page,
+        bloque.getByRole("heading", { name: "Bajas en contratos parecidos" }),
+        tabla,
+      );
       await guardarWebp(precio, `precio${sufijo}.webp`);
       const rivales = await recortarFicha(
         page,

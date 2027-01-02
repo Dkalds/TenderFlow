@@ -376,7 +376,7 @@ llegue al resumen de una empresa y a su análisis completo.
     la dirección y el titular. Como son más de treinta, los menús van por familias y con
     buscador. Las cifras no agrupan, salvo importe, cierre y Score. Las tarjetas del móvil
     enseñan lo de siempre: allí las demás solo filtran y agrupan.
-  - Lo que deduce Outvey (la tecnología estimada, la baja esperada) lo dice su menú, y lo que
+  - Lo que deduce Outvey (la tecnología estimada, la baja estimada) lo dice su menú, y lo que
     falta se llama por su nombre: «Sin pliego leído» no es «Ninguna», y excluir «Ninguna» deja
     también las que no lo dicen, así que el titular las nombra.
   - Los filtros son de la pantalla, no del ámbito: por eso no lleva su barra. Van en

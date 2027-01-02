@@ -764,6 +764,12 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   CPV, y cómo acabaron sus oportunidades con el órgano; sin NIF declarado se
   le pide declararlo en vez de enseñar ceros. El órgano enlaza a su perfil en
   Mercado.
+- Para el precio ve primero lo que consta: a cuánto bajaron los contratos parecidos
+  ya adjudicados, cuántos son y cuáles, y los puntos que da cada baja con la fórmula
+  del pliego, diciendo cuánto baja la mejor oferta que supone y, si hay varias
+  fórmulas, de qué lote es la que usa. La estimación propia va al final, como intervalo; si es tan ancho que no
+  orienta, lo dice. La cifra única de «baja esperada» solo sale cuando el modelo mejora
+  con claridad a la mediana de su segmento. Lo ya adjudicado enseña su baja real.
 - Desde la cabecera abre la oportunidad (o va a la que ya existe, sin
   duplicarla) y descarga el dossier de decisión en PDF.
 

@@ -182,7 +182,9 @@ export function Estrella({ fila: { id, lic } }: { fila: Fila }) {
 
 /** Una cifra o una fecha, o qué falta. */
 function Medida({ fila, m }: { fila: Fila; m: Magnitud }) {
-  const { lee, unidad, vacio } = MAGNITUD[m];
+  const { lee, intervalo, unidad, vacio } = MAGNITUD[m];
+  const entre = intervalo?.(fila.lic);
+  if (entre) return <span>{entre}%</span>;
   const leida = lee(fila.lic);
   // «Sin lotes» es un dato, pero no es lo que se busca en esa columna.
   const falta = leida == null || leida === "" ? vacio : unidad === "lotes" && leida === 0 ? "Sin lotes" : null;

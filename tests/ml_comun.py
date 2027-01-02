@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from db.model_registry import register_version
+from services.ml.baja_model import MODEL_NAME
 from services.ml.features import CATEGORICAL_COLUMNS, FEATURE_COLUMNS, FilaDataset
 
 
@@ -120,6 +122,18 @@ def marcar_duplicado(c: Any, lic_id: str, canonica: str) -> None:
         " clave_match) VALUES (%s, %s, 1.0, 'confirmed', 'test')",
         (lic_id, canonica),
     )
+
+
+def registrar_version_de_baja(*, con_cifra: bool) -> None:
+    """La v1 activa, que ganó un 15 % al entrenarse; la v2, que la midió, lo confirma o no."""
+    metricas = {"promocionable": True, "mejora_relativa": 0.15}
+    register_version(name=MODEL_NAME, path="x", sha256="", metrics=metricas, activate=True)
+    medida = {
+        "version_activa": 1,
+        "mae_p50_activa": 0.10 if con_cifra else 0.115,
+        "mae_baseline_activa": 0.12,
+    }
+    register_version(name=MODEL_NAME, path="y", sha256="", metrics=medida, activate=False)
 
 
 def sembrar_prediccion(

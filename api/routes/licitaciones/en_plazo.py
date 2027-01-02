@@ -60,9 +60,18 @@ class LicitacionEnPlazo(LicitacionSummary):
     importe_con_iva: float | None = None
     peso_precio_pct: float | None = None
     garantia_definitiva_pct: float | None = None
-    #: La baja con la que se espera que se adjudique: del modelo de precios, o la media de lo
-    #: ya adjudicado donde el modelo no llega.
-    baja_esperada_pct: float | None = None
+    baja_esperada_pct: float | None = Field(
+        default=None,
+        description=(
+            "Baja estimada, para ordenar y acotar: la mediana del modelo, o la media de lo ya "
+            "adjudicado donde el modelo no llega. Si vienen baja_desde_pct y baja_hasta_pct, "
+            "enseña ese intervalo y no esta cifra suelta."
+        ),
+    )
+    #: ADITIVOS. El intervalo p10-p90 en enteros; ``None`` si la mediana ya vale como cifra
+    #: (``p50_fiable`` de ``/prediccion-baja``) o no hay estimación.
+    baja_desde_pct: int | None = None
+    baja_hasta_pct: int | None = None
     #: La misma que ``/competencia-esperada``. ``None`` sin muestra, o si es un negociado sin
     #: publicidad.
     ofertas_esperadas: int | None = None

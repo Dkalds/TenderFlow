@@ -118,7 +118,8 @@ TAREAS: tuple[Tarea, ...] = (
     Tarea(
         "ml-scoring.yml",
         "Calcular predicciones",
-        "Estima la baja esperada de los expedientes abiertos y vigila que el modelo no se desvíe. "
+        "Estima entre qué bajas se adjudicará cada expediente abierto y vigila que el modelo no se "
+        "desvíe. "
         "Puede activar una versión nueva del modelo o retirar la que acierta menos.",
         "cada día",
         _DOS_DIAS,

@@ -34,8 +34,7 @@ import {
 } from "@/components/ficha/ficha-secciones";
 import { CambiosPliego } from "@/components/pliego/cambios-pliego";
 import { GuionOfertaPanel } from "@/components/pliego/guion-oferta";
-import { SimuladorPuntuacion } from "@/components/pliego/simulador-puntuacion";
-import { PrediccionBajaBlock } from "@/components/prediccion-baja";
+import { FichaPrecio } from "@/components/prediccion-baja";
 import { TecnologiasBlock } from "@/components/tecnologias-block";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 import { cn } from "@/lib/utils";
@@ -180,11 +179,8 @@ export function DetalleFichaCuerpo({ licitacion: l }: { licitacion: LicitacionDe
             <Panel>
               <FichaHistorialPropio licitacionId={l.id_externo} />
             </Panel>
-            <Panel className={SIN_MARGEN_PROPIO}>
-              <PrediccionBajaBlock licitacionId={l.id_externo} />
-              <div className="mt-5">
-                <SimuladorPuntuacion licitacionId={l.id_externo} />
-              </div>
+            <Panel>
+              <FichaPrecio licitacionId={l.id_externo} />
             </Panel>
             <Panel>
               <FichaSimilares licitacionId={l.id_externo} importe={l.importe} />

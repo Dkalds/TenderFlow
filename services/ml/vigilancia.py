@@ -37,6 +37,7 @@ from db.model_registry import (
 from db.repositories.ml_dataset import ComparacionServida, MlDatasetRepository
 from db.repositories.predicciones import PrediccionesRepository
 from observability.logging import get_logger
+from services._data_cache import SignalAwareCache
 
 if TYPE_CHECKING:
     from services.ml.retencion_labels import Desenlace
@@ -252,6 +253,73 @@ def medida_vigente(version: VersionModelo, *, hoy: date | None = None) -> list[C
     if str(medida.get("en") or "") < desde.isoformat():
         return []
     return list(medida.get("comparaciones") or [])
+
+
+# ── Enseñar una cifra ────────────────────────────────────────────────────────
+
+
+#: Cuánto menos que la mediana del segmento tiene que fallar el modelo para que su mediana
+#: vaya como cifra. Activarlo no lo pide (``baja_model``): con que gane algo ya conviene
+#: servir su intervalo, pero una cifra suelta se lee como si acertara.
+MEJORA_PARA_CIFRA = 0.10
+
+
+def version_con_cifra(versiones: Sequence[VersionModelo], *, hoy: date | None = None) -> int | None:
+    """La versión activa de baja si su mediana merece enseñarse sola; si no, ``None``.
+
+    Pasar el gate no basta, y la mejora que midió al entrenarse tampoco: la de la v8 fue
+    un 18 % sobre contratos que no son los que puntúa, y con los que sí lo son es un 5 %.
+    Hace falta una medida posterior —el último entrenamiento que se comparó con ella o
+    sus predicciones ya resueltas— y que ninguna baje de :data:`MEJORA_PARA_CIFRA`. Las
+    dos enfrentan a la versión y al segmento sobre los mismos contratos.
+    """
+    activa = next((v for v in versiones if v["is_active"]), None)
+    if activa is None or activa["metrics"].get("promocionable") is not True:
+        return None
+    posteriores = [
+        (c["perdida_activa"], c["perdida_alternativa"])
+        for c in medida_vigente(activa, hoy=hoy)
+        if c["alternativa"] == BASELINE and c["n"] >= MIN_PARES
+    ]
+    comparadas = [
+        v
+        for v in versiones
+        if v["version"] > activa["version"]
+        and v["metrics"].get("version_activa") == activa["version"]
+        and _numero(v["metrics"].get("mae_p50_activa")) is not None
+    ]
+    if comparadas:
+        ultima = max(comparadas, key=lambda v: v["version"])["metrics"]
+        # Sin el error del segmento sobre esos contratos no hay con qué compararlo.
+        posteriores.append(
+            (ultima["mae_p50_activa"], _numero(ultima.get("mae_baseline_activa")) or 0.0)
+        )
+    if not posteriores:
+        return None
+    propia = _numero(activa["metrics"].get("mejora_relativa")) or 0.0
+    mejoras = [
+        propia,
+        *(1 - error / segmento if segmento else 0.0 for error, segmento in posteriores),
+    ]
+    return activa["version"] if min(mejoras) >= MEJORA_PARA_CIFRA else None
+
+
+_con_cifra: SignalAwareCache[dict[str, int | None]] = SignalAwareCache()
+
+
+def merece_cifra(nombre: str, version: int) -> bool:
+    """¿La mediana de esta versión de ``nombre`` se enseña como cifra, o solo su intervalo?"""
+    from services.ml.baja_model import MODEL_NAME, MODEL_NAME_LOTE
+
+    versiones = _con_cifra.get(
+        lambda: {n: version_con_cifra(list_versions(n)) for n in (MODEL_NAME, MODEL_NAME_LOTE)}
+    )
+    return versiones[nombre] == version
+
+
+def olvidar_cifras() -> None:
+    """Olvida qué versiones merecen cifra (para tests)."""
+    _con_cifra.clear()
 
 
 # ── Medir (lo hace el scoring) ───────────────────────────────────────────────
