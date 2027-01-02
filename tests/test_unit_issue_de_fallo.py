@@ -71,6 +71,7 @@ def _run(numero: int, conclusion: str) -> dict[str, Any]:
         "path": ".github/workflows/healthcheck.yml",
         "conclusion": conclusion,
         "created_at": f"2026-12-0{numero}",
+        "run_started_at": f"2026-12-0{numero}",
         "html_url": f"https://x/{numero}",
         "head_sha": "commit-de-prueba",
     }
@@ -183,6 +184,18 @@ def test_un_verde_anterior_al_ultimo_rojo_no_cierra() -> None:
     assert [i["state"] for i in api.issues] == ["open"]
 
 
+def test_el_ultimo_rojo_es_el_de_la_repeticion() -> None:
+    """Al repetir un run, `created_at` sigue siendo el del primer intento."""
+    api = _GitHub()
+    repetido = {**_run(1, "failure"), "run_started_at": "2026-12-03"}
+    gate.sincronizar(api, "Migrar", repetido)
+
+    api.migrar = "success"
+    gate.sincronizar(api, "Entrega", _entrega(api, "healthcheck.yml"))
+
+    assert [i["state"] for i in api.issues] == ["open"]
+
+
 def test_una_entrega_retirada_no_cierra_aunque_el_paso_acabe_en_verde() -> None:
     """Deja de esperar porque entró otro commit, no porque hubiera hueco: no migró."""
     api = _GitHub()
@@ -201,8 +214,11 @@ def test_el_titulo_de_una_entrega_retirada_es_el_que_escriben_los_scripts() -> N
         assert f'"{gate.RETIRADA} sin ' in fuente, nombre
 
 
-def test_un_rojo_sin_jobs_se_cierra_con_cualquier_verde() -> None:
-    assert gate.paso_en_verde(_GitHub(), 1, "- Sin anotación de error: hay que leer el log.")
+def test_un_rojo_sin_jobs_se_cierra_con_cualquier_verde_posterior() -> None:
+    cuerpo = "- Último rojo: 2026-12-02 · https://x/2\n\n- Sin anotación de error."
+
+    assert gate.paso_en_verde(_GitHub(), 3, cuerpo)
+    assert not gate.paso_en_verde(_GitHub(), 1, cuerpo)
 
 
 def test_todo_workflow_que_corre_en_master_abre_issue() -> None:

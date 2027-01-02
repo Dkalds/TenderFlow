@@ -72,15 +72,14 @@ def paso_en_verde(api: Api, run_id: int, cuerpo: str) -> bool:
     de una entrega que se retiró: acaba bien porque dejó de esperar, sin haber migrado.
     """
     jobs = _jobs(api, run_id)
+    rojos = {_sin_quien_llama(job) for job in jobs if job["conclusion"] in ROJOS}
+    if ultimo := _ULTIMO.search(cuerpo):
+        jobs = [job for job in jobs if job["started_at"] >= ultimo[1]]
     fallos = _FALLO.findall(cuerpo)
     if not fallos:
         return bool(jobs)  # aquel run ni arrancó: no hay paso con el que comparar
-    ultimo = _ULTIMO.search(cuerpo)
-    rojos = {_sin_quien_llama(job) for job in jobs if job["conclusion"] in ROJOS}
     for job in jobs:
         if job["conclusion"] != "success" or _sin_quien_llama(job) in rojos:
-            continue
-        if ultimo and job["started_at"] < ultimo[1]:
             continue
         pasos = [_SIN_PASO, *(p["name"] for p in job["steps"] if p["conclusion"] == "success")]
         nombres = (job["name"], _sin_quien_llama(job))
@@ -112,7 +111,8 @@ def causa_del_fallo(api: Api, run_id: int) -> str:
 
 def cuerpo_de(run: Mapping[str, Any], causa: str, anterior: str) -> str:
     primero = _PRIMERO.search(anterior)
-    este = f"{run['created_at']} · {run['html_url']}"
+    # `created_at` no cambia al repetir un run, y con esta fecha se descartan verdes viejos.
+    este = f"{run['run_started_at']} · {run['html_url']}"
     return (
         f"`{run['path']}` falló en `master`.\n\n"
         f"- Primer rojo: {primero[1] if primero else este}\n"
