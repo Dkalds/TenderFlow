@@ -20,6 +20,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import type * as z from "zod/mini";
 import { nuevaRegla } from "@/lib/forms/esquemas";
 import { importeDeTexto, rangoDelDerecho } from "@/lib/forms/valores";
+import { daysLeft } from "@/lib/utils";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
 import { organizacionResuelta } from "@/hooks/use-organization";
 import { useRadarDismissals } from "@/hooks/use-radar";
@@ -225,17 +226,23 @@ export function useMiWatchlist(): MiWatchlistState {
   const { data: idsDescartados, decisiones, isLoading: buscandoDescartes } = useRadarDismissals();
   const [combined, descartadas] = useMemo(() => {
     const fuera = new Set(idsDescartados);
-    // Del revés: viene con lo último delante, y de lo tuyo y lo del equipo manda lo último.
+    // Vuelve lo pospuesto que cumple su plazo, y lo que se recupera tras un día apartado o más:
+    // decidir sobre algo que ya había vuelto escribe en su misma fila, y «Deshacer» la cierra.
+    // Del revés, porque viene con lo último delante y de cada una manda lo último.
     const vueltas = new Map(
       decisiones?.historial
-        ?.filter((d) => d.accion === "posponer" && !d.vigente && !d.restaurado_at)
-        .map((d) => [d.id_externo, d.hasta] as const)
+        ?.filter((d) =>
+          d.restaurado_at
+            ? (daysLeft(d.restaurado_at, Date.parse(d.creado)) ?? 0) > 0
+            : d.accion === "posponer" && !d.vigente,
+        )
+        .map((d) => [d.id_externo, d.restaurado_at ?? d.hasta] as const)
         .reverse(),
     );
     return [
       resultados?.items
         .filter((item) => !fuera.has(item.id_externo))
-        .map((item) => ({ ...item, pospuestaHasta: vueltas.get(item.id_externo) })),
+        .map((item) => ({ ...item, deVueltaDesde: vueltas.get(item.id_externo) })),
       resultados?.items.filter((item) => fuera.has(item.id_externo)) ?? [],
     ];
   }, [resultados, idsDescartados, decisiones]);

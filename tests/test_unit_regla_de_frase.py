@@ -40,12 +40,32 @@ from shared.dto import OrganizationSettings
         ("SAP en plazo", {"tecnologia": "SAP", "plazo_min_dias": 0}),
         # No son una exclusión: lo primero ya lo hace una regla y lo otro es un procedimiento.
         ("SAP sin adjudicar", {"tecnologia": "SAP"}),
+        ("licitaciones con poca competencia", {"max_ofertas_esperadas": 2}),
+        (
+            "SAP en Cataluña con una o dos ofertas",
+            {"tecnologia": "SAP", "ccaa": "Cataluña", "max_ofertas_esperadas": 2},
+        ),
+        ("SAP sin competencia", {"tecnologia": "SAP", "max_ofertas_esperadas": 1}),
+        (
+            "SAP de más de 100K con menos de 4 licitadores",
+            {"tecnologia": "SAP", "min_importe": 100_000.0, "max_ofertas_esperadas": 3},
+        ),
+        ("SAP máximo 3 ofertas esperadas", {"tecnologia": "SAP", "max_ofertas_esperadas": 3}),
+        # La palabra sola no es el criterio.
+        ("defensa de la competencia", {"keyword": "defensa competencia"}),
     ],
 )
 def test_la_frase_se_lee_como_criterios(frase: str, criterios: dict[str, object]) -> None:
     leida = regla_de_frase(frase)
     assert leida.regla is not None
     assert leida.regla.model_dump(exclude_defaults=True) == criterios
+    assert leida.sin_guardar == []
+
+
+def test_o_menos_pone_un_tope_y_no_niega_lo_que_sigue() -> None:
+    leida = regla_de_frase("SAP de 100K o menos con poca competencia")
+    assert leida.regla is not None
+    assert leida.regla.max_ofertas_esperadas == 2
     assert leida.sin_guardar == []
 
 
@@ -66,6 +86,24 @@ def test_una_frase_sin_criterios_no_es_una_regla_de_todo(frase: str) -> None:
         ("SAP sin gestión documental", ["sin gestion documental"]),
         # Guardada, la fecha caduca y la regla no avisaría nunca más.
         ("SAP que cierran esta semana", ["la fecha de cierre"]),
+        # Negada, «poca competencia» pide lo contrario, y una regla no guarda un mínimo.
+        ("SAP sin poca competencia", ["sin poca competencia"]),
+        ("SAP no con poca competencia", ["no con poca competencia"]),
+        ("SAP salvo poca competencia", ["salvo poca competencia"]),
+        ("SAP excepto las de poca competencia", ["excepto las de poca competencia"]),
+        ("SAP menos los de una sola oferta", ["menos los de una sola oferta"]),
+        ("SAP que no tengan menos de 3 licitadores", ["no tengan menos de 3 licitadores"]),
+        ("SAP sin Oracle ni poca competencia", ["ni poca competencia", "sin oracle"]),
+        ("SAP no quiero poca competencia", ["no quiero poca competencia"]),
+        (
+            "SAP salvo las licitaciones con poca competencia",
+            ["salvo las licitaciones con poca competencia"],
+        ),
+        ("SAP salvo contratos de poca competencia", ["salvo contratos de poca competencia"]),
+        ("SAP excluyendo las de poca competencia", ["excluyendo las de poca competencia"]),
+        ("SAP fuera las de poca competencia", ["fuera las de poca competencia"]),
+        ("SAP tampoco poca competencia", ["tampoco poca competencia"]),
+        ("SAP que no reciban una sola oferta", ["no reciban una sola oferta"]),
     ],
 )
 def test_dice_lo_que_no_sabe_guardar(frase: str, sin_guardar: list[str]) -> None:
@@ -73,6 +111,31 @@ def test_dice_lo_que_no_sabe_guardar(frase: str, sin_guardar: list[str]) -> None
     assert leida.sin_guardar == sin_guardar
     assert leida.regla is not None
     assert leida.regla.model_dump(exclude_defaults=True) == {"tecnologia": "SAP"}
+
+
+@pytest.mark.parametrize(
+    ("frase", "criterios", "sin_guardar"),
+    [
+        (
+            "SAP sin competencia ni Oracle",
+            {"tecnologia": "SAP", "max_ofertas_esperadas": 1},
+            ["sin oracle"],
+        ),
+        # De un negociado sin publicidad no hay estimación: con los dos no avisaría nunca.
+        (
+            "negociados sin publicidad con poca competencia",
+            {"procedimiento": "3"},
+            ["la poca competencia"],
+        ),
+    ],
+)
+def test_guarda_lo_que_puede_y_dice_el_resto(
+    frase: str, criterios: dict[str, object], sin_guardar: list[str]
+) -> None:
+    leida = regla_de_frase(frase)
+    assert leida.sin_guardar == sin_guardar
+    assert leida.regla is not None
+    assert leida.regla.model_dump(exclude_defaults=True) == criterios
 
 
 def test_toda_tecnologia_del_catalogo_tiene_un_nombre_que_escribir() -> None:

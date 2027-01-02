@@ -270,7 +270,15 @@ describe("Lista de favoritos", () => {
   it("dice quién convoca y se abre como oportunidad, salvo lo que ya no admite oferta o ya lo es", () => {
     enJuego.data = new Map([["Adjudicada en juego", 7]]);
     const viva = { ...queVence("Viva", 5), organo_contratacion: "Diputación de Cádiz" };
-    pintar(viva, queVence("Vencida", -3), queVence("Anulada", 5, "ANUL"), queVence("Adjudicada en juego", -9, "ADJ"));
+    pintar(
+      viva,
+      queVence("Vencida", -3),
+      queVence("Cerró hace un minuto", -1 / 1440),
+      favorito({ id_externo: "Evaluándose sin fecha", estado: "EV" }),
+      favorito({ id_externo: "Ya no existe", titulo: null, estado: null }),
+      queVence("Anulada", 5, "ANUL"),
+      queVence("Adjudicada en juego", -9, "ADJ"),
+    );
 
     expect(lista().getByText("Diputación de Cádiz")).toBeInTheDocument();
     expect(lista().getAllByRole("button", { name: /^Abrir oportunidad/ })).toHaveLength(1);

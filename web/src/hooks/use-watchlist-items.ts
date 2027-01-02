@@ -92,6 +92,20 @@ export function useWatchlistItems({ enabled = true }: { enabled?: boolean } = {}
   });
 }
 
+/** Seguida ya está: si solo falla la nota, el aviso la guarda a la vista hasta que se reponga o se cierre. */
+const reponerNota = (qc: QueryClient, idExterno: string, nota: string): Promise<unknown> =>
+  guardarNota(idExterno, nota).catch(() =>
+    toast.error("La sigues, pero no se pudo recuperar tu nota", {
+      description: nota,
+      duration: Infinity,
+      closeButton: true,
+      action: {
+        label: "Reintentar",
+        onClick: () => void reponerNota(qc, idExterno, nota).then(() => refrescarConLaUltima(qc)),
+      },
+    }),
+  );
+
 export function useAddWatchlistItem() {
   const qc = useQueryClient();
   return useMutation<WatchlistFavoriteCreated, unknown, string>({
@@ -101,11 +115,7 @@ export function useAddWatchlistItem() {
         id_externo: idExterno,
       });
       const nota = quitados.get(idExterno)?.nota;
-      // Seguida ya está: si solo falla la nota, se devuelve lo escrito en vez de decir que no se siguió.
-      if (nota)
-        await guardarNota(idExterno, nota).catch(() =>
-          toast.error("La sigues, pero no se pudo recuperar tu nota", { description: nota }),
-        );
+      if (nota) await reponerNota(qc, idExterno, nota);
       quitados.delete(idExterno);
       return creado;
     },
@@ -152,7 +162,9 @@ export function useRemoveWatchlistItem() {
       ),
     onMutate: async (idExterno: string) => {
       const previous = await cancelAndSnapshot(qc);
-      const quitado = previous?.find((item) => item.id_externo === idExterno);
+      // Puede salir dos veces, la tuya y la que comparte alguien del equipo; con nota, la tuya.
+      const suyas = previous?.filter((item) => item.id_externo === idExterno) ?? [];
+      const quitado = suyas.find((item) => item.nota) ?? suyas[0];
       if (quitado) quitados.set(idExterno, quitado);
       qc.setQueryData<WatchlistItem[]>(WATCHLIST_ITEMS_KEY, (old) =>
         (old ?? []).filter((item) => item.id_externo !== idExterno),

@@ -27,11 +27,12 @@ Cinco reglas comunes a las consultas
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, TypedDict, cast
 
-from db.database import connect_read
+from db.database import connect, connect_read
 from db.repositories.base import rows_to_dicts, typed_rows
 from db.sql_fragments import (
     BAJA_PCT_SQL,
@@ -41,6 +42,7 @@ from db.sql_fragments import (
     SIN_IVA_CONOCIDO_SQL,
     TOLERANCIA_SOBRECOSTE,
     VALID_PAIR_LOTE,
+    con_concurrencia_sql,
     cpv4_rango_sql,
     empresa_key_sql,
     exclude_duplicados_sql,
@@ -54,9 +56,12 @@ __all__ = [
     "Segmento",
     "adjudicaciones_propias_desde",
     "expedientes_por_nivel",
+    "guardar_ofertas_esperadas",
     "historial_propio",
     "objetivo",
+    "ofertas_de_las_vigentes",
     "ofertas_del_segmento",
+    "ofertas_guardadas",
     "propia_del_segmento",
     "rivales_del_segmento",
     "segmentos_grandes",
@@ -65,6 +70,9 @@ __all__ = [
 #: Los niveles de segmento, de más estrecho a más ancho. El CPV-4 está en los
 #: tres: sin él no hay segmento (ver la regla 1 del docstring).
 NivelSegmento = Literal["organo_cpv4", "cpv4_ccaa", "cpv4"]
+
+#: Los conteos y las medias de ofertas de un expediente, por columna (``cpv4_*`` y ``organo_*``).
+FilaOfertas = dict[str, float | None]
 
 _UNIVERSO = technology_observed_sql("l")
 
@@ -105,6 +113,7 @@ class ObjetivoRow(TypedDict):
     cpv: str | None
     ccaa: str | None
     fecha_publicacion: str | None
+    procedimiento: str | None
     #: Tiene alguna adjudicación propia, que habría que apartar del segmento.
     adjudicado: bool
 
@@ -121,7 +130,7 @@ def objetivo(id_externo: str) -> ObjetivoRow | None:
             rows_to_dicts(
                 c.execute(
                     "SELECT l.id_externo, l.titulo, l.descripcion, l.organo_contratacion, "
-                    "       l.organo_id, l.cpv, l.ccaa, l.fecha_publicacion, "
+                    "       l.organo_id, l.cpv, l.ccaa, l.fecha_publicacion, l.procedimiento, "
                     "       EXISTS (SELECT 1 FROM adjudicaciones a "
                     "               WHERE a.licitacion_id = l.id_externo) AS adjudicado "
                     "FROM licitaciones l WHERE l.id_externo = %s LIMIT 1",
@@ -206,7 +215,7 @@ def _columnas_ofertas(prefijo: str, filtro: str) -> str:
 
 def ofertas_del_segmento(
     segmento: Segmento, *, excluir: str, desde_iso: str, solo_organo: bool = False
-) -> dict[str, Any]:
+) -> FilaOfertas:
     """Cuántas ofertas recibieron los expedientes del CPV-4 y, dentro, los del órgano.
 
     Una fila con los dos niveles a la vez: el del CPV-4 y el del órgano (que es
@@ -218,7 +227,8 @@ def ofertas_del_segmento(
     sobre ``fecha_adjudicacion`` y la misma exclusión de duplicados: el número
     del CPV tiene que poder compararse con el que explica la barra del Radar.
     ``adjudicados`` cuenta también los expedientes que no publican el dato (TED
-    nunca lo publica): es el denominador de la cobertura.
+    nunca lo publica): es el denominador de la cobertura. Los negociados sin
+    publicidad no entran (:func:`con_concurrencia_sql`).
 
     Las bandas son las de ``services.ml.pricing_scenarios._competition_band``
     (1, 2-4, 5+): son las que acepta ``escenarios-precio?competencia_esperada``.
@@ -229,6 +239,7 @@ def ofertas_del_segmento(
     """
     del_organo, params_organo = _predicado_organo(segmento)
     condiciones, params_base = _base_adjudicaciones(segmento, excluir=excluir, desde_iso=desde_iso)
+    condiciones.append(con_concurrencia_sql("l"))
     if solo_organo:
         condiciones.append(del_organo)
         params_base += params_organo
@@ -249,6 +260,95 @@ def ofertas_del_segmento(
     with connect_read() as c:
         filas = rows_to_dicts(c.execute(sql, [*params_organo, *params_base]))
     return filas[0] if filas else {}
+
+
+class OfertasDeUna(TypedDict):
+    """La estimación de un expediente, como se guarda en ``ofertas_esperadas``."""
+
+    licitacion_id: str
+    estimacion: int
+    #: Lo que da :func:`ofertas_del_segmento` para él: de dónde sale la cifra.
+    detalle: FilaOfertas
+
+
+def ofertas_de_las_vigentes(
+    *, desde_iso: str, hoy: str, publicadas_desde: str
+) -> list[tuple[str, FilaOfertas]]:
+    """:func:`ofertas_del_segmento` de una pasada, para lo que se puede buscar o avisar.
+
+    Son los expedientes en plazo y los publicados desde ``publicadas_desde``, que es lo
+    que cuenta la vista previa de una regla. Sin los adjudicados: no hay resultado propio
+    que apartar. Tampoco salen los negociados sin publicidad, ni los de un CPV-4 que
+    nadie haya ganado en la ventana.
+    """
+    # El órgano, con la lectura dual de `_predicado_organo`, aquí de columna a columna.
+    sql = (
+        "WITH vigentes AS MATERIALIZED ("
+        "  SELECT l.id_externo, substr(l.cpv, 1, 4) AS cpv4, l.organo_id, "
+        f"        {organo_normalizado_sql('l')} AS organo "
+        "  FROM licitaciones l "
+        f"  WHERE l.cpv ~ '^[0-9]{{4}}' AND {con_concurrencia_sql('l')} "
+        "    AND (l.fecha_limite >= %s OR l.fecha_publicacion >= %s) "
+        "    AND NOT EXISTS (SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id = l.id_externo)"
+        "), por_expediente AS MATERIALIZED ("
+        "  SELECT substr(l.cpv, 1, 4) AS cpv4, l.organo_id, "
+        f"        {organo_normalizado_sql('l')} AS organo, MAX(a.n_ofertas_recibidas) AS ofertas "
+        "  FROM adjudicaciones a JOIN licitaciones l ON l.id_externo = a.licitacion_id "
+        f"  WHERE {_UNIVERSO} AND l.cpv ~ '^[0-9]{{4}}' AND {con_concurrencia_sql('l')} "
+        f"    AND a.fecha_adjudicacion >= %s AND {iso_guard('a.fecha_adjudicacion')} "
+        f"    AND {exclude_duplicados_sql('a.licitacion_id')} "
+        "  GROUP BY a.licitacion_id, 1, 2, 3"
+        "), del_cpv4 AS ("
+        f"  SELECT cpv4, {_columnas_ofertas('cpv4', 'TRUE')} FROM por_expediente GROUP BY cpv4"
+        "), segmentos AS ("
+        "  SELECT DISTINCT cpv4, organo_id, organo FROM vigentes"
+        "), del_organo AS ("
+        f"  SELECT s.cpv4, s.organo_id, s.organo, {_columnas_ofertas('organo', 'TRUE')} "
+        "  FROM segmentos s JOIN por_expediente e ON e.cpv4 = s.cpv4 AND (e.organo_id = s.organo_id "
+        "    OR ((e.organo_id IS NULL OR s.organo_id IS NULL) AND e.organo = s.organo)) "
+        "  GROUP BY 1, 2, 3"
+        ") "
+        "SELECT v.id_externo, to_jsonb(c) - 'cpv4' || "
+        "       COALESCE(to_jsonb(o) - ARRAY['cpv4', 'organo_id', 'organo'], '{}') AS detalle "
+        "FROM vigentes v JOIN del_cpv4 c ON c.cpv4 = v.cpv4 "
+        "LEFT JOIN del_organo o ON o.cpv4 = v.cpv4 AND o.organo_id IS NOT DISTINCT FROM v.organo_id "
+        "                      AND o.organo IS NOT DISTINCT FROM v.organo"
+    )
+    with connect_read() as c:
+        filas = c.execute(sql, [hoy, publicadas_desde, desde_iso]).fetchall()
+    return [(str(id_externo), detalle) for id_externo, detalle in filas]
+
+
+def guardar_ofertas_esperadas(filas: Sequence[OfertasDeUna]) -> None:
+    """Deja en ``ofertas_esperadas`` justo estas estimaciones, más las de lo ya adjudicado.
+
+    La de un expediente que se adjudicó se queda como estaba: es lo que se esperaba antes
+    de saber el resultado.
+    """
+    with connect() as c:
+        c.execute(
+            "INSERT INTO ofertas_esperadas AS t (licitacion_id, estimacion, detalle) "
+            "SELECT x.licitacion_id, x.estimacion, x.detalle FROM jsonb_to_recordset(%s::jsonb) "
+            "  AS x(licitacion_id TEXT, estimacion INTEGER, detalle JSONB) "
+            "ON CONFLICT (licitacion_id) DO UPDATE SET "
+            "  estimacion = EXCLUDED.estimacion, detalle = EXCLUDED.detalle, calculado_en = now() "
+            "WHERE (t.estimacion, t.detalle) IS DISTINCT FROM (EXCLUDED.estimacion, EXCLUDED.detalle)",
+            [json.dumps(filas)],
+        )
+        c.execute(
+            "DELETE FROM ofertas_esperadas o WHERE o.licitacion_id <> ALL(%s) AND NOT EXISTS ("
+            "SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id = o.licitacion_id)",
+            [[fila["licitacion_id"] for fila in filas]],
+        )
+
+
+def ofertas_guardadas(id_externo: str) -> FilaOfertas | None:
+    """El ``detalle`` de ``ofertas_esperadas`` de un expediente, o ``None`` si no lo hay."""
+    with connect_read() as c:
+        fila = c.execute(
+            "SELECT detalle FROM ofertas_esperadas WHERE licitacion_id = %s", (id_externo,)
+        ).fetchone()
+    return None if fila is None else dict(fila[0])
 
 
 def expedientes_por_nivel(
@@ -595,7 +695,7 @@ def segmentos_grandes(
         "WITH por_expediente AS ("
         f"  SELECT {cpv4} AS cpv4, a.licitacion_id, MAX(a.n_ofertas_recibidas) AS ofertas "
         "  FROM adjudicaciones a JOIN licitaciones l ON l.id_externo = a.licitacion_id "
-        f"  WHERE {base} GROUP BY 1, 2"
+        f"  WHERE {base} AND {con_concurrencia_sql('l')} GROUP BY 1, 2"
         ") "
         f"SELECT cpv4, {_columnas_ofertas('cpv4', 'TRUE')} FROM por_expediente "
         "WHERE cpv4 = ANY(%s) GROUP BY cpv4"

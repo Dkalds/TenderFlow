@@ -11,6 +11,7 @@
 import * as React from "react";
 import { NotebookPen, Trash2 } from "lucide-react";
 import { SUPERFICIE_PANEL } from "@/components/console/panel";
+import { plazoVisual } from "@/components/pursuits/pursuit-presenters";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -23,7 +24,7 @@ import { useLicitacionesConPursuit } from "@/hooks/use-pursuits";
 import { useAddWatchlistItem, useRemoveWatchlistItem, type WatchlistItem } from "@/hooks/use-watchlist-items";
 import { estaCerrada } from "@/lib/estados";
 import { toast } from "@/lib/toast";
-import { cn, daysLeft, formatNumber, truncate } from "@/lib/utils";
+import { cn, formatNumber, truncate } from "@/lib/utils";
 import { useAccionesResultado } from "../_hooks/use-acciones-resultado";
 import { porPlazo } from "../_hooks/watchlist-matches";
 import { CabeceraLista, type OrdenLista } from "./cabecera-lista";
@@ -88,6 +89,12 @@ export function ListaFavoritos({
       <ul ref={lista} className={cn(SUPERFICIE_PANEL, "divide-divider divide-y")}>
         {filas.map((item, indice) => {
           const titulo = item.titulo ?? item.id_externo;
+          const plazo = plazoVisual(item.fecha_limite);
+          // Sin título, el expediente ya no está en la base; en evaluación y sin fecha, el plazo ha acabado.
+          const admiteOferta =
+            item.titulo != null &&
+            !estaCerrada(item.estado) &&
+            (plazo ? plazo.banda !== "pasado" : item.estado !== "EV");
           return (
             <FilaLicitacion
               key={item.id_externo}
@@ -146,13 +153,8 @@ export function ListaFavoritos({
                   <OportunidadDeFila
                     licitacion={item}
                     pursuit={enJuego.data?.get(item.id_externo)}
-                    sePuedeAbrir={
-                      puede &&
-                      // Hasta saber cuáles están en juego no se ofrece abrirlas.
-                      !enJuego.isLoading &&
-                      !estaCerrada(item.estado) &&
-                      (daysLeft(item.fecha_limite) ?? 0) >= 0
-                    }
+                    // Hasta saber cuáles están en juego no se ofrece abrirlas.
+                    sePuedeAbrir={puede && !enJuego.isLoading && admiteOferta}
                     abriendo={abriendo}
                     onAbrir={abrir}
                   />

@@ -1,7 +1,7 @@
 import type * as React from "react";
 import { nombreTecnologia } from "@/lib/tecnologias";
 import { cn, formatCurrency } from "@/lib/utils";
-import { BANDA_OPTIONS, ccaaLabel, textoCierre } from "../_hooks/watchlist-rule-options";
+import { BANDA_OPTIONS, ccaaLabel, textoCierre, textoOfertas } from "../_hooks/watchlist-rule-options";
 import type { ApiRule, CatalogosCodificados, OpcionCodificada } from "../_hooks/watchlist-rule-types";
 
 /**
@@ -99,6 +99,11 @@ export function CriteriosDeRegla({
       {cierre && (
         <Criterio label="Cierre">
           <span className="tf-tnum">{cierre}</span>
+        </Criterio>
+      )}
+      {rule.max_ofertas_esperadas != null && (
+        <Criterio obvio label="Competencia">
+          {textoOfertas(rule.max_ofertas_esperadas)}
         </Criterio>
       )}
     </dl>

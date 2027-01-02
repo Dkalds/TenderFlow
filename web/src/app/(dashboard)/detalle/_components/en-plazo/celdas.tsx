@@ -194,7 +194,10 @@ function Medida({ fila, m }: { fila: Fila; m: Magnitud }) {
         ? formatCurrency(leida)
         : unidad === "dia"
           ? null
-          : cifra(Math.round(leida! * 10) / 10, unidad)}
+          : // La cabecera ya dice «Ofertas esperadas».
+            unidad === "esperadas"
+            ? leida
+            : cifra(Math.round(leida! * 10) / 10, unidad)}
     </span>
   );
 }

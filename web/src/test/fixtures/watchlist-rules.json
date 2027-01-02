@@ -19,6 +19,7 @@
       "provincia": null,
       "cierre_desde": null,
       "cierre_hasta": null,
+      "max_ofertas_esperadas": 2,
       "active": true,
       "visibility": "private",
       "organization_id": 7,

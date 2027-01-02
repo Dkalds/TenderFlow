@@ -108,7 +108,11 @@ describe("alta y baja optimistas", () => {
       });
       const { result, enCache } = montar(
         () => ({ alta: useAddWatchlistItem(), baja: useRemoveWatchlistItem() }),
-        [{ ...item(1), id_externo: "A/1", nota: "Lote 2" }],
+        // Sale dos veces: la que comparte alguien del equipo no trae tu nota.
+        [
+          { ...item(2), id_externo: "A/1" },
+          { ...item(1), id_externo: "A/1", nota: "Lote 2" },
+        ],
       );
       await act(() => result.current.baja.mutateAsync("A/1"));
       expect(enCache()).toEqual([]);
@@ -119,12 +123,21 @@ describe("alta y baja optimistas", () => {
         ["POST", "/api/v1/watchlist/items", { id_externo: "A/1" }],
         ["PUT", "/api/v1/watchlist/items/A%2F1/nota", { nota: "Lote 2" }],
       ]);
-      // Se sigue igualmente, y lo escrito vuelve a la vista en vez de perderse sin decirlo.
-      if (status === 500)
-        expect(toast.error).toHaveBeenCalledExactlyOnceWith(expect.any(String), {
-          description: "Lote 2",
-        });
-      else expect(toast.error).not.toHaveBeenCalled();
+      if (status === 200) {
+        expect(toast.error).not.toHaveBeenCalled();
+        return;
+      }
+      // Se sigue igualmente, y lo escrito queda a la vista hasta que se guarda: no hay otra copia.
+      const reintentar = { label: "Reintentar", onClick: expect.any(Function) };
+      const aviso = { description: "Lote 2", duration: Infinity, closeButton: true, action: reintentar };
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(expect.any(String), aviso);
+      const antes = escrituras(fetchMock).length;
+      const { action } = vi.mocked(toast.error).mock.lastCall![1] as unknown as { action: { onClick: () => void } };
+      action.onClick();
+      await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
+      expect(escrituras(fetchMock).slice(antes)).toEqual([
+        ["PUT", "/api/v1/watchlist/items/A%2F1/nota", { nota: "Lote 2" }],
+      ]);
     },
   );
 

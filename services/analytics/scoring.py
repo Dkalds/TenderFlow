@@ -279,8 +279,8 @@ def score_dataframe(
     Sin perfil de usuario: pensado para endpoints compartidos/cacheados donde
     el score no puede personalizarse por usuario (ver ``get_scoring`` para la
     variante personalizada). Requiere que ``target_df`` tenga las columnas que
-    ``_puntuar`` lee (``importe``, ``titulo``, ``cpv``, ``fecha_limite_dt``,
-    ``id_externo``).
+    ``_puntuar`` lee (``importe``, ``titulo``, ``cpv``, ``procedimiento``,
+    ``fecha_limite_dt``, ``id_externo``).
 
     Devuelve un DataFrame con columnas ``id_externo``, ``score``, ``band``.
     Aquí no se compone ninguna explicación: solo se devuelve score y banda.

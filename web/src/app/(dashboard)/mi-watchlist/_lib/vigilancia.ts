@@ -6,14 +6,14 @@ import { daysLeft, formatCompactCurrency, formatNumber } from "@/lib/utils";
 import type { Haz, PuntoDeLuz } from "../_components/faro/faro-dibujo";
 import { nombreDeRegla } from "../_hooks/use-watchlist-rules";
 import { esNueva, esReciente, porPlazo, type ResultadoCombinado } from "../_hooks/watchlist-matches";
-import { ccaaLabel } from "../_hooks/watchlist-rule-options";
+import { ccaaLabel, textoOfertas } from "../_hooks/watchlist-rule-options";
 import type { ApiRule, MatchItem } from "../_hooks/watchlist-rule-types";
 
 /** Reglas que caben en el faro: con más, sus placas no se leen. */
 export const TOPE_HACES = 6;
 
 /**
- * Lo que espera por ti: lo de esta semana, y lo pospuesto que ha vuelto esta semana,
+ * Lo que espera por ti: lo de esta semana, y lo apartado que ha vuelto esta semana,
  * que no has guardado ni abierto como oportunidad (lo descartado ya no llega aquí), lo
  * que antes cierra primero. Sale de lo que se sabe en el servidor, así que es lo mismo
  * en cualquier equipo.
@@ -24,7 +24,7 @@ export function porMirar(
   favoritos: { has: (id: string) => boolean },
 ): ResultadoCombinado[] {
   return resultados
-    .filter((r) => esNueva(r) || esReciente(r.pospuestaHasta))
+    .filter((r) => esNueva(r) || esReciente(r.deVueltaDesde))
     .filter((r) => !enJuego.has(r.id_externo) && !favoritos.has(r.id_externo))
     .sort((a, b) => porPlazo(a, b));
 }
@@ -160,6 +160,7 @@ export function criteriosExtra(regla: Partial<ApiRule>): string {
     regla.max_importe != null && `hasta ${formatCompactCurrency(regla.max_importe)}`,
     regla.cpv && `CPV ${regla.cpv}`,
     ...(regla.cpvs ?? []).map((cpv) => `CPV ${cpv}`),
+    regla.max_ofertas_esperadas != null && textoOfertas(regla.max_ofertas_esperadas),
   ]
     .filter((criterio): criterio is string => Boolean(criterio) && !nombre.includes(String(criterio)))
     .join(", ");
@@ -186,6 +187,7 @@ export function prefillDeRegla(regla: Partial<ApiRule>): string | null {
     plazo_min_dias: regla.plazo_min_dias,
     cierre_desde: regla.cierre_desde,
     cierre_hasta: regla.cierre_hasta,
+    ofertas_max: regla.max_ofertas_esperadas,
   };
   const escritos = Object.entries(criterios).flatMap(([clave, valor]) =>
     valor == null || valor === "" ? [] : [[clave, String(valor)]],

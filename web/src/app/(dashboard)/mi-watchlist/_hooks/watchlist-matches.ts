@@ -27,8 +27,8 @@ export function formatMatchCount(count: number): string {
 /** Una coincidencia y los ids de las reglas activas que la trajeron. */
 export type ResultadoCombinado = MatchItem & {
   reglas: number[];
-  /** Se pospuso hasta este día, que ya ha llegado. */
-  pospuestaHasta?: string | null;
+  /** Estuvo apartada hasta este día. */
+  deVueltaDesde?: string | null;
 };
 
 /**
@@ -66,7 +66,7 @@ export function esReciente(fecha: string | null | undefined, ahora: number = Dat
 
 type Fechas = Pick<MatchItem, "fecha_publicacion" | "primera_extraccion">;
 
-/** Se publicó antes, pero la tenemos desde esta semana: una de cada seis llega así, y el aviso sale al llegar. */
+/** Se publicó antes, pero la tenemos desde esta semana, que es cuando sale su aviso. */
 export function llegoTarde(r: Fechas, ahora?: number): boolean {
   return !esReciente(r.fecha_publicacion, ahora) && esReciente(r.primera_extraccion, ahora);
 }

@@ -135,7 +135,7 @@ function Ficha({
   const dias = daysLeft(fila.fecha_limite);
   const publicada = daysLeft(fila.fecha_publicacion);
   const llegada = llegoTarde(fila) ? daysLeft(fila.primera_extraccion) : null;
-  const pospuesta = esReciente(fila.pospuestaHasta) ? daysLeft(fila.pospuestaHasta) : null;
+  const vuelta = esReciente(fila.deVueltaDesde) ? daysLeft(fila.deVueltaDesde) : null;
   return (
     <article className={cn(SUPERFICIE_PANEL, "flex flex-col p-4 md:p-5")}>
       {/* Al pasar a la siguiente, el lector de pantalla oye cuál es. */}
@@ -166,7 +166,7 @@ function Ficha({
         {origen && <Dato rotulo={fila.reglas.length > 1 ? "Reglas" : "Regla"}>{origen}</Dato>}
         {publicada !== null && <Dato rotulo="Publicada">{cuandoToca(publicada)}</Dato>}
         {llegada !== null && <Dato rotulo="Llegada a Outvey">{cuandoToca(llegada)}</Dato>}
-        {pospuesta !== null && <Dato rotulo="Pospuesta hasta">{cuandoToca(pospuesta)}</Dato>}
+        {vuelta !== null && <Dato rotulo="De vuelta desde">{cuandoToca(vuelta)}</Dato>}
       </dl>
       <div className="mt-auto flex flex-wrap gap-2">
         {pursuit === undefined ? (
