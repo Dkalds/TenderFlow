@@ -672,6 +672,7 @@ _BUSQUEDAS = [
 _CAMPOS_DE_TEXTO = {"q", "frase", "ficha"}
 _PREGUNTAR = "/api/v1/investigador/preguntar"
 _CRIBA = "/api/v1/investigador/criba"
+_ASK = "/api/v1/ask"
 
 #: Rutas con uno de esos campos que no llevan cupo, y por qué.
 _SIN_CUPO = {
@@ -686,7 +687,7 @@ _VENTANA = {"desde": "2026-01-01", "hasta": "2026-01-31"}
 
 def test_toda_ruta_con_texto_libre_lleva_cupo_o_dice_por_que_no() -> None:
     """Una ruta nueva con texto, en la dirección o en el cuerpo, entra en ``_BUSQUEDAS``,
-    que es donde se prueba su cupo. Las dos de las preguntas llevan el suyo aparte."""
+    que es donde se prueba su cupo. Las tres que reciben una ficha llevan el suyo aparte."""
     contrato = app.openapi()
 
     def _campos(operacion: dict[str, Any]) -> set[str]:
@@ -702,7 +703,7 @@ def test_toda_ruta_con_texto_libre_lleva_cupo_o_dice_por_que_no() -> None:
         for operacion in metodos.values()
         if _CAMPOS_DE_TEXTO & _campos(operacion)
     }
-    con_cupo = {_PREGUNTAR, _CRIBA, *(ruta for _, ruta, _ in _BUSQUEDAS)}
+    con_cupo = {_PREGUNTAR, _CRIBA, _ASK, *(ruta for _, ruta, _ in _BUSQUEDAS)}
     assert con_texto - con_cupo == set(_SIN_CUPO)
 
 
@@ -870,19 +871,25 @@ def test_comparar_con_una_regla_guardada_cuenta_tambien_el_texto_de_esa_regla(
     [
         (
             _PREGUNTAR,
-            "responder",
+            "preguntas.responder",
             RespuestaInvestigador(salida="sin_datos"),
             lambda ficha: {"ficha": ficha},
         ),
-        (_CRIBA, "dibujar", Criba(), lambda ficha: {"ficha": ficha}),
-        (_CRIBA, "dibujar", Criba(), lambda ficha: {"pasos": [{}, ficha]}),
+        (_CRIBA, "preguntas.dibujar", Criba(), lambda ficha: {"ficha": ficha}),
+        (_CRIBA, "preguntas.dibujar", Criba(), lambda ficha: {"pasos": [{}, ficha]}),
+        (
+            _ASK,
+            "contexto_ficha.contexto_de_ficha",
+            ([], ""),
+            lambda ficha: {"question": "¿Cuántos hay?", "ficha": ficha},
+        ),
     ],
-    ids=["la respuesta", "su dibujo", "los recuentos del dibujo"],
+    ids=["la respuesta", "su dibujo", "los recuentos del dibujo", "el asistente"],
 )
 def test_una_pregunta_del_investigador_gasta_hueco_por_el_texto_de_su_ficha(
     ruta: str,
     consulta: str,
-    respuesta: RespuestaInvestigador | Criba,
+    respuesta: RespuestaInvestigador | Criba | tuple[list[Any], str],
     cuerpo: Callable[[dict[str, Any]], dict[str, Any]],
     lentas: _Lentas,
     monkeypatch: pytest.MonkeyPatch,
@@ -890,13 +897,16 @@ def test_una_pregunta_del_investigador_gasta_hueco_por_el_texto_de_su_ficha(
     monkeypatch.setattr(cupo_busqueda, "ESPERA_S", 0.05)
     monkeypatch.setattr(settings, "API_ANALYTICS_STATEMENT_TIMEOUT_MS", 15_000)
     monkeypatch.setattr(preguntas, "preguntas_activas", lambda _: True)
+    monkeypatch.setattr("services.investigador.busqueda.semantica_activa", lambda _: False)
+    monkeypatch.setattr("api.routes.ask._fuentes_organizacion", lambda *_: [])
+    monkeypatch.setattr("llm.client.stream_llm_response", lambda **_: iter(["Una."]))
     techos: list[int | None] = []
 
-    def _consultar(*_: object, **__: object) -> RespuestaInvestigador | Criba:
+    def _consultar(*_: object, **__: object) -> object:
         techos.append(connection._techo_sentencia.get())
         return respuesta
 
-    monkeypatch.setattr(preguntas, consulta, _consultar)
+    monkeypatch.setattr(f"services.investigador.{consulta}", _consultar)
 
     async def preguntar(**ficha: Any) -> int:
         async with httpx.AsyncClient(

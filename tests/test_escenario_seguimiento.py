@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from datetime import date, timedelta
 
 import pytest
 
 from db.database import connect
+from db.feature_flags import set_flag
 from tests.escenarios import abrir_sesion, sembrar_licitacion
 from tests.recorridos import exigir
+from tests.semilla_ficha import contrato, sap
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
 
@@ -433,6 +436,43 @@ def test_cu23_el_investigador_entiende_la_frase_y_ensena_donde_casa(client, api_
     ficha = sesion.get(f"/licitaciones/{acierto['id_externo']}")
     assert ficha.status_code == 200, ficha.text
     assert ficha.json()["titulo"] == acierto["titulo"]
+
+
+def test_cu23_la_lista_el_asistente_y_la_alerta_hablan_de_los_mismos_contratos(
+    client, api_db, monkeypatch
+):
+    """CU-23 — de la respuesta a una pregunta, al asistente y a la alerta con sus filtros."""
+    set_flag("investigador_preguntas", enabled=True, rollout_pct=100)
+    # Sin plazo cerrado: la alerta solo avisa de lo que sigue a tiempo.
+    plazo = {"fecha_limite": "2099-01-15T10:00:00+00:00"}
+    sap("EXP-PREG-MADRID", ccaa="Madrid", **plazo)
+    sap("EXP-PREG-GALICIA", ccaa="Galicia", **plazo)
+    contrato("EXP-PREG-ORACLE", ccaa="Madrid", tecnologia="Oracle", **plazo)
+    sesion = abrir_sesion("pregunta@example.com", client)
+    ficha = {"tecnologias": ["SAP"], "ccaa": ["Madrid"]}
+
+    respuesta = exigir(sesion.post("/investigador/preguntar", json={"ficha": ficha}))
+    assert (respuesta["salida"], respuesta["total"]) == ("resultado", 1)
+    assert [c["id_externo"] for c in respuesta["contratos"]] == ["EXP-PREG-MADRID"]
+
+    leido: dict[str, object] = {}
+
+    def _proveedor(**lo_que_lee: object) -> Iterator[str]:
+        leido.update(lo_que_lee)
+        yield "Uno."
+
+    monkeypatch.setattr("llm.client.stream_llm_response", _proveedor)
+    hablada = sesion.post("/ask", json={"question": "¿Cuántos hay?", "ficha": ficha})
+    assert hablada.status_code == 200, hablada.text
+    assert [d["id_externo"] for d in leido["docs"]] == ["EXP-PREG-MADRID"]
+    assert "Contratos que lo cumplen: 1" in leido["datos_calculados"]
+
+    # Lo que lleva «Crear alerta» al formulario (``alertaDeFicha``, en la web).
+    criterios = {"nombre": "SAP en Madrid", "tecnologia": "SAP", "ccaa": "Madrid"}
+    assert exigir(sesion.post("/watchlist/rules/preview", json=criterios))["total"] == 1
+    regla = exigir(sesion.post("/watchlist/rules", json=criterios), 201)["id"]
+    casados = exigir(sesion.get(f"/watchlist/rules/{regla}/matches"))["items"]
+    assert [c["id_externo"] for c in casados] == ["EXP-PREG-MADRID"]
 
 
 def test_cu17_el_perfil_reordena_el_radar_como_prometio_la_vista_previa(client, api_db):

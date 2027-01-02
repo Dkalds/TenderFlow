@@ -806,7 +806,7 @@ def _doc(hit: Hit) -> dict[str, Any]:
     return {k: v for k, v in hit.items() if k in _CAMPOS}
 
 
-def documentos_por_id(ids: Sequence[str], pregunta: str) -> list[dict[str, Any]]:
+def documentos_por_id(ids: Sequence[str], pregunta: str) -> list[dict[str, object]]:
     """Esos expedientes, en ese orden, en la forma que ``/ask`` manda al modelo."""
     filas = repo.anuncios_por_id(ids)
     hits = _simples([filas[i] for i in ids if i in filas], con_proporcion=False)

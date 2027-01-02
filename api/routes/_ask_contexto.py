@@ -10,8 +10,6 @@ from collections.abc import Collection
 from typing import Any
 
 from api.routes._ask_schemas import AskRequest
-from config.settings import settings
-from db.connection import techo_de_sentencia
 from llm.prompts import ChatMessage, PromptMode
 from observability.logging import get_logger
 from services.investigador.consulta import Filtro
@@ -92,9 +90,7 @@ def _contexto_de_la_ficha(
     from services.investigador.contexto_ficha import contexto_de_ficha
 
     try:
-        # El mismo techo que la lista: son sus consultas.
-        with techo_de_sentencia(settings.API_ANALYTICS_STATEMENT_TIMEOUT_MS or 15_000):
-            docs, cifras = contexto_de_ficha(ficha, question, hoy=hoy_peninsular(), top_k=top_k)
+        docs, cifras = contexto_de_ficha(ficha, question, hoy=hoy_peninsular(), top_k=top_k)
     except Exception:
         log.warning("ask.contexto_de_ficha_failed", exc_info=True)
         return [], "", True

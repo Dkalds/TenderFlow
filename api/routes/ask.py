@@ -40,10 +40,11 @@ from collections.abc import AsyncGenerator, Callable, Generator, Iterator
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 
 from api.concurrency import run_db, run_io, run_ml
+from api.cupo_busqueda import cupo_de_busqueda, textos_de_ficha
 from api.identidad import id_vigente, resolver_id_externo
 from api.routes._ask_contexto import (
     _contexto_de_la_ficha,
@@ -57,6 +58,8 @@ from api.routes._ask_sse import _EventoSse, _stream_sse
 from api.routes.dual_auth import require_any_auth
 from api.scopes import organizacion_para_citas, scopes_del_principal
 from api.tenancy import require_organization
+from config.settings import settings
+from db.connection import fijar_techo_de_sentencia
 from llm.prompts import ChatMessage, PromptMode
 from observability.logging import get_logger
 from shared.identity import Principal, sujeto_del_principal
@@ -467,10 +470,14 @@ async def _stream_ask(
         200: {"description": "Stream SSE con la respuesta del LLM"},
         400: {"description": "Modelo no disponible o parámetros inválidos"},
         401: {"description": "API key inválida o sin scope ask:read"},
-        429: {"description": "Presupuesto LLM agotado (LLM_BUDGET_MODE=enforce)"},
+        429: {
+            "description": "Presupuesto LLM agotado (LLM_BUDGET_MODE=enforce) o, con `ficha`, "
+            "varias búsquedas de la cuenta a la vez"
+        },
     },
 )
 async def ask_question(
+    request: Request,
     body: AskRequest,
     user: Principal = Depends(require_organization()),
 ) -> StreamingResponse:
@@ -478,9 +485,10 @@ async def ask_question(
 
     Sin ``id_externo``: el contexto son los expedientes de la búsqueda del
     Investigador, con un fragmento de pliego cada uno; si el corpus no cubre la
-    pregunta, el modelo responde con conocimiento general indicándolo. Con ``id_externo``: el contexto es esa
-    licitación (anuncio + fragmentos de pliegos). ``messages`` habilita la
-    conversación multi-turno.
+    pregunta, el modelo responde con conocimiento general indicándolo. Con ``ficha``: los
+    contratos que cumplen esos filtros y sus cifras, sin buscar la pregunta. Con
+    ``id_externo``: el contexto es esa licitación (anuncio + fragmentos de pliegos).
+    ``messages`` habilita la conversación multi-turno.
 
     Requiere scope ``ask:read`` (API key) o sesión activa (cookie).
     """
@@ -523,13 +531,18 @@ async def ask_question(
 
         semantica = await run_db(semantica_activa, user.get("email"))
 
-    generator = await _stream_ask(
-        body,
-        sujeto_del_principal(user),
-        _budget_org(user),
-        semantica=semantica,
-        organizacion_citas=organizacion_para_citas(user),
-    )
+    ficha = None if body.expedientes() else body.ficha
+    if ficha is not None:
+        # Son las consultas de la lista del Investigador: con su techo y su cupo.
+        fijar_techo_de_sentencia(settings.API_ANALYTICS_STATEMENT_TIMEOUT_MS or 15_000)
+    async with cupo_de_busqueda(request, user, *textos_de_ficha(ficha)):
+        generator = await _stream_ask(
+            body,
+            sujeto_del_principal(user),
+            _budget_org(user),
+            semantica=semantica,
+            organizacion_citas=organizacion_para_citas(user),
+        )
 
     return StreamingResponse(
         generator,

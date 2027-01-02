@@ -6,7 +6,7 @@ tags: [status, generado]
 
 <!-- generado por scripts/gen_status.py — no editar a mano -->
 
-Generado: 2027-01-01
+Generado: 2027-01-02
 
 ## Workflows de GitHub Actions: qué corre cuándo
 

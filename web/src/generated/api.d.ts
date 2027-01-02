@@ -1298,9 +1298,10 @@ export interface paths {
          *
          *     Sin ``id_externo``: el contexto son los expedientes de la búsqueda del
          *     Investigador, con un fragmento de pliego cada uno; si el corpus no cubre la
-         *     pregunta, el modelo responde con conocimiento general indicándolo. Con ``id_externo``: el contexto es esa
-         *     licitación (anuncio + fragmentos de pliegos). ``messages`` habilita la
-         *     conversación multi-turno.
+         *     pregunta, el modelo responde con conocimiento general indicándolo. Con ``ficha``: los
+         *     contratos que cumplen esos filtros y sus cifras, sin buscar la pregunta. Con
+         *     ``id_externo``: el contexto es esa licitación (anuncio + fragmentos de pliegos).
+         *     ``messages`` habilita la conversación multi-turno.
          *
          *     Requiere scope ``ask:read`` (API key) o sesión activa (cookie).
          */
@@ -27909,7 +27910,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description Presupuesto LLM agotado (LLM_BUDGET_MODE=enforce) */
+            /** @description Presupuesto LLM agotado (LLM_BUDGET_MODE=enforce) o, con `ficha`, varias búsquedas de la cuenta a la vez */
             429: {
                 headers: {
                     [name: string]: unknown;

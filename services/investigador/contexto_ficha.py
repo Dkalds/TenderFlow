@@ -10,7 +10,6 @@ from __future__ import annotations
 import time
 from collections.abc import Sequence
 from datetime import date
-from typing import Any
 
 from db.repositories import investigador_ficha as repo
 from observability.logging import get_logger
@@ -84,7 +83,7 @@ _AVISOS: dict[str, str] = {
 
 def contexto_de_ficha(
     ficha: Ficha, pregunta: str, *, hoy: date, top_k: int
-) -> tuple[list[dict[str, Any]], str]:
+) -> tuple[list[dict[str, object]], str]:
     """Los primeros ``top_k`` contratos, con su pliego, y las cifras de todos.
 
     shortcut: los primeros de la lista y no los que mejor respondan a ``pregunta``, subirlo si
@@ -120,12 +119,12 @@ def contexto_de_ficha(
     return _documentos(muestra, pregunta), "\n".join(lineas)
 
 
-def _documentos(contratos: Sequence[ContratoEncontrado], pregunta: str) -> list[dict[str, Any]]:
+def _documentos(contratos: Sequence[ContratoEncontrado], pregunta: str) -> list[dict[str, object]]:
     """Con lo que enseña la lista: quién ganó, por cuánto y hasta cuándo."""
     por_id = {c.id_externo: c for c in contratos}
     docs = documentos_por_id(list(por_id), pregunta)
     for doc in docs:
-        c = por_id[doc["id_externo"]]
+        c = por_id[str(doc["id_externo"])]
         doc |= {
             "importe": c.presupuesto if c.presupuesto is not None else doc.get("importe"),
             "adjudicatarias": ", ".join(c.adjudicatarias),

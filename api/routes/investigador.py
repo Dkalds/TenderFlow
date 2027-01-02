@@ -12,14 +12,14 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
 from api.concurrency import run_db, run_llm
-from api.cupo_busqueda import cupo_de_busqueda
+from api.cupo_busqueda import cupo_de_busqueda, textos_de_ficha
 from api.tenancy import require_organization
 from config.settings import settings
 from db.connection import fijar_techo_de_sentencia
 from llm.budget import bind_budget_org, bind_budget_subject
 from services.investigador import preguntas
 from shared.dates import hoy_peninsular
-from shared.dto import Criba, CribaIn, Ficha, PreguntaIn, RespuestaInvestigador
+from shared.dto import Criba, CribaIn, PreguntaIn, RespuestaInvestigador
 from shared.identity import Principal, sujeto_del_principal
 
 router = APIRouter(prefix="/investigador", tags=["investigador"])
@@ -65,12 +65,8 @@ async def preguntar(
     # Sin frase no hay IA: pasar de página no espera su cola.
     en_hilo = run_db if body.frase is None else run_llm
     traduccion = await en_hilo(preguntas.traducir, body, hoy=hoy)
-    async with cupo_de_busqueda(request, ctx, *_textos(traduccion.ficha)):
+    async with cupo_de_busqueda(request, ctx, *textos_de_ficha(traduccion.ficha)):
         return await run_db(preguntas.responder, body, traduccion, hoy=hoy)
-
-
-def _textos(ficha: Ficha | None) -> tuple[str, ...]:
-    return (*ficha.texto, *ficha.organos, *ficha.empresas) if ficha else ()
 
 
 @router.post(
@@ -89,6 +85,6 @@ async def criba(
     fijar_techo_de_sentencia(settings.API_ANALYTICS_STATEMENT_TIMEOUT_MS or 15_000)
     if not await run_db(preguntas.preguntas_activas, ctx.get("email")):
         return Criba()
-    textos = (texto for ficha in (body.ficha, *body.pasos) for texto in _textos(ficha))
+    textos = (texto for ficha in (body.ficha, *body.pasos) for texto in textos_de_ficha(ficha))
     async with cupo_de_busqueda(request, ctx, *textos):
         return await run_db(preguntas.dibujar, body, hoy=hoy_peninsular())
