@@ -174,9 +174,10 @@ describe("DialogoPresentada en el tablero", () => {
   it("«Mover a» abre el mismo diálogo, y la fecha viaja con el cambio de fase", async () => {
     let fase = "preparing";
     const patches = montar({ estado: () => fase });
-    const mover = await screen.findByRole("button", { name: "Mover «Soporte SAP» de fase" });
+    // Se busca cada vez: el provisional deja su sitio al real cuando llega el menú.
+    const mover = () => screen.findByRole("button", { name: "Mover «Soporte SAP» de fase" });
     const abrir = async () => {
-      fireEvent.keyDown(mover, { key: "Enter" });
+      fireEvent.keyDown(await mover(), { key: "Enter" });
       const opcion = await screen.findByRole("menuitem", { name: "Presentada…" });
       opcion.focus();
       fireEvent.click(opcion);
@@ -184,7 +185,8 @@ describe("DialogoPresentada en el tablero", () => {
     };
     // Al cancelar, el foco vuelve al botón del menú y no al principio de la página.
     fireEvent.click((await abrir()).getByRole("button", { name: "Cancelar" }));
-    await waitFor(() => expect(mover).toHaveFocus());
+    const boton = await mover();
+    await waitFor(() => expect(boton).toHaveFocus());
     const dialogo = await abrir();
 
     const fecha = dialogo.getByLabelText("Presentada el");

@@ -85,7 +85,7 @@ describe("First Load del dashboard: lo que se carga al usarse", { timeout: 60_00
     [
       "/oportunidades",
       () => import("@/app/(dashboard)/oportunidades/page"),
-      [SELECT, DIALOG, EDITOR_ETIQUETAS, PERIODO],
+      [SELECT, DIALOG, EDITOR_ETIQUETAS, PERIODO, "@radix-ui/react-dropdown-menu"],
     ],
     ["/radar", () => import("@/app/(dashboard)/radar/_components/radar-view"), BANDEJAS],
     ["/mi-watchlist", () => import("@/app/(dashboard)/mi-watchlist/page"), [EDITOR_ETIQUETAS, SHEET, DIALOG]],
