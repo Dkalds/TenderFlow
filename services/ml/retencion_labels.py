@@ -57,7 +57,6 @@ from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from math import fsum, log1p, sqrt
 from typing import Any
 
 from db.contrato_eventos import contar_por_licitacion_y_tipo
@@ -66,6 +65,7 @@ from db.repositories.renovaciones import HORIZONTE_RENOVACIONES_MAX_MESES
 from observability.logging import get_logger
 from services.dedupe import normalize_organo
 from services.ml.features import _fecha_dt, _fecha_opt
+from services.ml.titulos import Titulos
 from shared.cpv import cpv4 as _cpv4
 from shared.normalization import fold_text
 
@@ -87,7 +87,7 @@ _adj_repo = AdjudicacionRepository()
 VENTANA_MESES = 18
 VENTANA_ANTICIPACION_MESES = 6
 
-# Parecido mínimo del título (coseno TF-IDF por palabras, :class:`_Titulos`) para
+# Parecido mínimo del título (coseno TF-IDF por palabras, ``services.ml.titulos``) para
 # que una candidata sea la sucesora. Sin mirar el título, solo lo eran 14 de 48
 # pares revisados (quién y cómo, en docs/runbooks/model-rollback.md). Con el umbral
 # y los tres descartes de abajo lo son 47 de 48 en una muestra que no se usó para elegirlos (otros 4 pares, dudosos;
@@ -412,36 +412,6 @@ def _corte_de_datos(adjudicaciones: Sequence[Mapping[str, object]]) -> datetime:
     return _fecha_dt(max((f for f in fechas if f <= hoy), default="1990-01-01"))
 
 
-class _Titulos:
-    """Parecido entre títulos: coseno TF-IDF por palabras, sin tildes ni mayúsculas.
-
-    El peso de cada palabra sale del propio histórico: cuanto menos se repite,
-    más distingue un contrato de otro. Un título vacío no se parece a nada.
-    """
-
-    def __init__(self, adjudicaciones: Sequence[AdjudicacionRetencionRow]) -> None:
-        # Sin sklearn: se comparan unos pocos títulos cada vez, y para eso sus
-        # matrices dispersas salen más lentas que intersecar conjuntos.
-        self._palabras = {
-            titulo: frozenset(re.findall(r"\w+", fold_text(titulo)))
-            for titulo in {a.get("titulo") or "" for a in adjudicaciones}
-        }
-        n = len(self._palabras)
-        apariciones = Counter(p for palabras in self._palabras.values() for p in palabras)
-        # El cuadrado del IDF suavizado: el coseno solo usa productos de pesos.
-        self._peso = {p: (log1p(n) - log1p(veces) + 1) ** 2 for p, veces in apariciones.items()}
-        self._norma = {t: self._suma(palabras) for t, palabras in self._palabras.items()}
-
-    def _suma(self, palabras: frozenset[str]) -> float:
-        return fsum(self._peso[p] for p in palabras)
-
-    def parecido(self, uno: str | None, otro: str | None) -> float:
-        """Coseno entre dos títulos del histórico, de 0 a 1."""
-        a, b = uno or "", otro or ""
-        comunes = self._palabras[a] & self._palabras[b]
-        return self._suma(comunes) / sqrt(self._norma[a] * self._norma[b]) if comunes else 0.0
-
-
 def _emparejar(
     adjudicaciones: list[AdjudicacionRetencionRow],
     *,
@@ -488,7 +458,7 @@ def _emparejar(
     delta_pre = timedelta(days=anticipacion_meses * 30)
     delta_paralelos = timedelta(days=VENTANA_PARALELOS_DIAS)
     corte = _corte_de_datos(adjudicaciones)
-    titulos = _Titulos(adjudicaciones)
+    titulos = Titulos(a.get("titulo") for a in adjudicaciones)
 
     # Índice de candidatas a sucesora por (órgano normalizado, CPV-4).
     por_segmento: dict[tuple[str, str], list[AdjudicacionRetencionRow]] = defaultdict(list)

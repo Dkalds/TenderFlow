@@ -14950,6 +14950,8 @@ export interface components {
             ml_tecnologias?: string | null;
             /** N Lotes */
             n_lotes?: number | null;
+            /** Ofertas Esperadas */
+            ofertas_esperadas?: number | null;
             /** Organo Contratacion */
             organo_contratacion?: string | null;
             /** Origen */
@@ -16424,7 +16426,7 @@ export interface components {
             /** Estimacion */
             estimacion?: number | null;
             /** Estimacion Nivel */
-            estimacion_nivel?: ("organo_cpv4" | "cpv4" | "global") | null;
+            estimacion_nivel?: ("organo_cpv4" | "cpv4") | null;
             /** Media Global */
             media_global?: number | null;
             organo_cpv4?: components["schemas"]["OfertasSegmento"] | null;
@@ -18882,6 +18884,11 @@ export interface components {
             keyword?: string | null;
             /** Max Importe */
             max_importe?: number | null;
+            /**
+             * Max Ofertas Esperadas
+             * @description Ofertas que se esperan como mucho, según `/competencia-esperada`. Sin estimación —poca muestra o negociado sin publicidad— la licitación no casa.
+             */
+            max_ofertas_esperadas?: number | null;
             /** Min Importe */
             min_importe?: number | null;
             /** Nombre */
@@ -20543,6 +20550,8 @@ export interface components {
             match_count: number;
             /** Max Importe */
             max_importe?: number | null;
+            /** Max Ofertas Esperadas */
+            max_ofertas_esperadas?: number | null;
             /** Min Importe */
             min_importe?: number | null;
             /** Nombre */
@@ -24174,6 +24183,8 @@ export interface components {
             keyword?: string | null;
             /** Max Importe */
             max_importe?: number | null;
+            /** Max Ofertas Esperadas */
+            max_ofertas_esperadas?: number | null;
             /** Min Importe */
             min_importe?: number | null;
             /** Nombre */
@@ -24258,6 +24269,11 @@ export interface components {
             keyword?: string | null;
             /** Max Importe */
             max_importe?: number | null;
+            /**
+             * Max Ofertas Esperadas
+             * @description Ofertas que se esperan como mucho, según `/competencia-esperada`. Sin estimación —poca muestra o negociado sin publicidad— la licitación no casa.
+             */
+            max_ofertas_esperadas?: number | null;
             /** Min Importe */
             min_importe?: number | null;
             /** Nombre */
@@ -24380,6 +24396,8 @@ export interface components {
             match_count: number;
             /** Max Importe */
             max_importe?: number | null;
+            /** Max Ofertas Esperadas */
+            max_ofertas_esperadas?: number | null;
             /** Min Importe */
             min_importe?: number | null;
             /** Nombre */

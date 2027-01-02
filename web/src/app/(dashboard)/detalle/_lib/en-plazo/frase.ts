@@ -17,7 +17,7 @@ import {
   type Filtros,
 } from "./filtros";
 import { empresasDichas, type Visto } from "./frase-empresas";
-import { leerFechas, NEGADO, NIEGA, tapar } from "./frase-fechas";
+import { leerFechas, NEGADO, NIEGA, NO_A, NO_SUELTO, tapar } from "./frase-fechas";
 import { PALABRAS_VACIAS, type Termino } from "./terminos";
 
 export interface Lectura {
@@ -51,7 +51,8 @@ function plazoDicho(texto: string, hoy: number, actual: Plazo): Plazo | null {
     if (!niega && ADEMAS.test(antes)) return "todas";
     return (dicho === "abiertas") !== niega ? "abiertas" : "cerradas";
   });
-  return dichos.includes("abiertas") && dichos.includes("cerradas") ? "todas" : (dichos[0] ?? null);
+  const lasDos = dichos.includes("abiertas") && dichos.includes("cerradas");
+  return lasDos || dichos.includes("todas") ? "todas" : (dichos[0] ?? null);
 }
 
 function importe(cifra: string, unidad: string | undefined): number {
@@ -62,7 +63,11 @@ function importe(cifra: string, unidad: string | undefined): number {
 /** Por debajo de mil euros y sin unidad es un número cualquiera: «menos de 3 lotes». */
 const esImporte = (v: number, unidad: string | undefined) => Number.isFinite(v) && (!!unidad || v >= 1000);
 
+const PALABRA = /[^\s,;]+/g;
 const ADJUDICADAS = /(?<![a-z])adjudic(?:ad[ao]s|aron)(?![a-z])/;
+const NO_AL_PLAZO = new RegExp(`${NO_A}(?=(?:abiertas|cerrad[ao]s|cerraron|adjudicad[ao]s|adjudicaron)(?![a-z]))`, "g");
+/** «Sin importe», «fuera de plazo»: solas no dicen nada, pero negadas sí. */
+const NEGADA = new RegExp(`${NO_A}(?=(?:plazo|presupuesto|importe|valor|procedimiento|abiertos)(?![a-z]))`, "g");
 /** Lo que puede ir entre dos nombres de una misma lista: «sin SAP, Oracle ni Sage». */
 const ENLACE = /^[\s,;]*(?:(?:y|e|o|u|ni|de|del|al?|la|el|los|las|en)[\s,;]+)*$/;
 
@@ -89,7 +94,8 @@ export function leerFrase(
   const pedido = plazoDicho(plegada, hoy, actual);
   const adjudicadas = plegada.search(ADJUDICADAS);
   const fechas = leerFechas(plegada, hoy, pedido ?? actual);
-  let { resto } = fechas;
+  // El «no» de «no cerradas» y «no adjudicadas» ya se ha tenido en cuenta.
+  let resto = fechas.resto.replace(NO_AL_PLAZO, (todo) => " ".repeat(todo.length));
   const filtros = { ...SIN_FILTROS, tramos: { ...SIN_FILTROS.tramos, ...fechas.tramos } };
   const comer = (patron: string, leer: (niega: boolean, ...grupos: string[]) => boolean | void) => {
     resto = tapar(resto, `${NEGADO}(?:${patron})`, (no, ...grupos) => leer(Boolean(no), ...grupos));
@@ -113,6 +119,10 @@ export function leerFrase(
   });
   comer("(?:las )?calientes?", (niega) => {
     filtros.tramos.score = niega ? [null, 74] : [75, null];
+  });
+  // La misma cifra que en una alerta (`services/regla_de_frase.py`), que negada no la sabe guardar.
+  comer("(?:con |de )?(?:muy )?poca competencia", (niega) => {
+    filtros.tramos.esperadas = niega ? [3, null] : [null, 2];
   });
   // «De 100 a 300 mil euros», sin el «entre».
   comer(`${DE_IMPORTE}(?:de )?${CIFRA}(?: a | ?[-–] ?)${CIFRA}`, rango(false));
@@ -157,10 +167,13 @@ export function leerFrase(
   let leidos: Filtros = filtros;
   let previo = null as { d: Dimension; fin: number; fuera: boolean } | null;
   for (const { d, valor, inicio, fin } of vistos.sort((a, b) => a.inicio - b.inicio)) {
-    const siguen: boolean = previo?.d === d && previo.fuera && ENLACE.test(resto.slice(previo.fin, inicio));
+    const delante = resto.slice(previo?.fin ?? 0, inicio);
+    const siguen: boolean = previo?.d === d && previo.fuera && ENLACE.test(delante);
     // «No adjudicadas a Indra» niega a Indra; «no adjudicadas en Madrid», no a Madrid.
     const negada = d === "adjudicatario" && previo?.d !== d && sinAdjudicar;
-    const fuera: boolean = siguen || negada || NIEGA.test(resto.slice(previo?.fin ?? 0, inicio));
+    const negacion = siguen ? delante : (NIEGA.exec(delante)?.[0] ?? "");
+    const fuera: boolean = siguen || negada || negacion !== "";
+    resto = resto.slice(0, inicio - negacion.length) + " ".repeat(negacion.length) + resto.slice(inicio);
     const { si, no } = leidos.cortes[d];
     if (!si.includes(valor) && !no.includes(valor)) {
       leidos = conCorte(leidos, d, fuera ? { si, no: [...no, valor] } : { si: [...si, valor], no });
@@ -174,7 +187,14 @@ export function leerFrase(
     else if (!no.length) leidos = conCorte(leidos, "adjudicatario", { si: [SIN_DATO], no });
   }
 
-  const palabras = [...resto.matchAll(/[^\s,;]+/g)].filter(([p]) => !PALABRAS_VACIAS.has(p) && /[a-z\d]/.test(p));
+  const dice = ([p]: RegExpExecArray) => !PALABRAS_VACIAS.has(p) && /[a-z\d]/.test(p);
+  // «SAP excluyendo mantenimiento»: un «no» que no ha negado nada se queda a la vista, salvo que aún no siga nada.
+  const ultima = [...plegada.matchAll(PALABRA)].findLast(dice)?.index ?? 0;
+  const aLaVista = new Set([
+    ...[...resto.matchAll(NO_SUELTO)].map(({ index }) => index).filter((donde) => donde < ultima),
+    ...[...resto.matchAll(NEGADA)].flatMap(({ 0: no, index }) => [index, index + no.length]),
+  ]);
+  const palabras = [...resto.matchAll(PALABRA)].filter((m) => dice(m) || aLaVista.has(m.index));
   // Una letra rara puede cambiar de largo al plegarla: entonces no se puede volver a la original.
   const fuente = original.length === resto.length ? original : resto;
   // «En diciembre de 2024»: de las abiertas no cerró ninguna.

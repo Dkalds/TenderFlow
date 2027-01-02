@@ -6,7 +6,7 @@ import { daysLeft, formatCompactCurrency, formatNumber } from "@/lib/utils";
 import type { Haz, PuntoDeLuz } from "../_components/faro/faro-dibujo";
 import { nombreDeRegla } from "../_hooks/use-watchlist-rules";
 import { esNueva, porPlazo, type ResultadoCombinado } from "../_hooks/watchlist-matches";
-import { ccaaLabel } from "../_hooks/watchlist-rule-options";
+import { ccaaLabel, textoOfertas } from "../_hooks/watchlist-rule-options";
 import type { ApiRule, MatchItem } from "../_hooks/watchlist-rule-types";
 
 /** Reglas que caben en el faro: con más, sus placas no se leen. */
@@ -159,6 +159,7 @@ export function criteriosExtra(regla: Partial<ApiRule>): string {
     regla.max_importe != null && `hasta ${formatCompactCurrency(regla.max_importe)}`,
     regla.cpv && `CPV ${regla.cpv}`,
     ...(regla.cpvs ?? []).map((cpv) => `CPV ${cpv}`),
+    regla.max_ofertas_esperadas != null && textoOfertas(regla.max_ofertas_esperadas),
   ]
     .filter((criterio): criterio is string => Boolean(criterio) && !nombre.includes(String(criterio)))
     .join(", ");
@@ -185,6 +186,7 @@ export function prefillDeRegla(regla: Partial<ApiRule>): string | null {
     plazo_min_dias: regla.plazo_min_dias,
     cierre_desde: regla.cierre_desde,
     cierre_hasta: regla.cierre_hasta,
+    ofertas_max: regla.max_ofertas_esperadas,
   };
   const escritos = Object.entries(criterios).flatMap(([clave, valor]) =>
     valor == null || valor === "" ? [] : [[clave, String(valor)]],

@@ -19,7 +19,7 @@
 import { importeDeUrl } from "@/lib/filter-params";
 import { importeDeTexto, textoDeImporte } from "@/lib/forms/valores";
 import { nombreTecnologia } from "@/lib/tecnologias";
-import { ccaaLabel } from "./watchlist-rule-options";
+import { ccaaLabel, textoOfertas } from "./watchlist-rule-options";
 import type { ApiRule, RuleBody, RuleCriteriosS4, RuleFormState } from "./watchlist-rule-types";
 
 export function ruleToFormState(rule: ApiRule): RuleFormState {
@@ -39,6 +39,7 @@ export function ruleToFormState(rule: ApiRule): RuleFormState {
     provincia: rule.provincia ?? "",
     cierre_desde: rule.cierre_desde ?? "",
     cierre_hasta: rule.cierre_hasta ?? "",
+    max_ofertas_esperadas: rule.max_ofertas_esperadas != null ? String(rule.max_ofertas_esperadas) : "",
   };
 }
 
@@ -64,7 +65,8 @@ export function tieneCriterio(form: RuleFormState): boolean {
     form.max_importe.trim() ||
     form.provincia ||
     form.cierre_desde ||
-    form.cierre_hasta,
+    form.cierre_hasta ||
+    form.max_ofertas_esperadas.trim(),
   );
 }
 
@@ -75,7 +77,12 @@ export function tieneCriterio(form: RuleFormState): boolean {
  * «Alerta por defecto · SAP»: no dicen nada que no diga el criterio.
  */
 export function nombreDeRegla(
-  regla: Partial<Pick<ApiRule, "nombre" | "keyword" | "organo" | "tecnologia" | "cpv" | "provincia" | "ccaa">>,
+  regla: Partial<
+    Pick<
+      ApiRule,
+      "nombre" | "keyword" | "organo" | "tecnologia" | "cpv" | "provincia" | "ccaa" | "max_ofertas_esperadas"
+    >
+  >,
 ): string | null {
   return (
     (regla.nombre !== regla.tecnologia && !regla.nombre?.startsWith("Alerta por defecto") && regla.nombre) ||
@@ -84,7 +91,8 @@ export function nombreDeRegla(
     nombreTecnologia(regla.tecnologia) ||
     (regla.cpv ? `CPV ${regla.cpv}` : null) ||
     regla.provincia ||
-    (regla.ccaa ? ccaaLabel(regla.ccaa) : null)
+    (regla.ccaa ? ccaaLabel(regla.ccaa) : null) ||
+    (regla.max_ofertas_esperadas != null ? textoOfertas(regla.max_ofertas_esperadas) : null)
   );
 }
 
@@ -107,6 +115,7 @@ function criteriosDeFormulario(form: RuleFormState): RuleCriteriosS4 {
     provincia: form.provincia || null,
     cierre_desde: form.cierre_desde || null,
     cierre_hasta: form.cierre_hasta || null,
+    max_ofertas_esperadas: enteroONulo(form.max_ofertas_esperadas),
   };
 }
 
@@ -127,6 +136,7 @@ export function formStateToBody(form: RuleFormState, active: boolean): RuleBody 
       cpv: form.cpv.trim(),
       provincia: form.provincia,
       ccaa: form.ccaa,
+      max_ofertas_esperadas: enteroONulo(form.max_ofertas_esperadas),
     }),
     keyword: form.keyword.trim() || null,
     cpv: form.cpv.trim() || null,
@@ -162,6 +172,7 @@ export function ruleToBody(rule: ApiRule, overrides: Partial<RuleBody> = {}): Ru
     provincia: rule.provincia ?? null,
     cierre_desde: rule.cierre_desde ?? null,
     cierre_hasta: rule.cierre_hasta ?? null,
+    max_ofertas_esperadas: rule.max_ofertas_esperadas ?? null,
     ...(rule.ccaas?.length ? { ccaas: rule.ccaas } : {}),
     ...(rule.provincias?.length ? { provincias: rule.provincias } : {}),
     ...(rule.cpvs?.length ? { cpvs: rule.cpvs } : {}),
@@ -215,5 +226,6 @@ export function prefillToFormState(prefill: Record<string, string> | null): Rule
     provincia: prefill?.provincia ?? "",
     cierre_desde: prefill?.cierre_desde ?? "",
     cierre_hasta: prefill?.cierre_hasta ?? "",
+    max_ofertas_esperadas: prefill?.ofertas_max ?? "",
   };
 }

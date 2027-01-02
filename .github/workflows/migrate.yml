@@ -234,6 +234,8 @@ jobs:
       - name: Esperar al plano de datos antes de ensayar
         id: hueco
         env:
+          ENV: prod
+          APP_PROFILE: scraper
           GH_TOKEN: ${{ github.token }}
           ESPERAR_MIN: ${{ inputs.esperar_min }}
           COMMIT_ENTREGA: ${{ inputs.commit }}
@@ -393,6 +395,8 @@ jobs:
         id: hueco
         if: inputs.mode == 'apply'
         env:
+          ENV: prod
+          APP_PROFILE: scraper
           GH_TOKEN: ${{ github.token }}
           ESPERAR_MIN: ${{ inputs.esperar_min }}
           COMMIT_ENTREGA: ${{ inputs.commit }}

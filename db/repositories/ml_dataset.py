@@ -62,7 +62,7 @@ from typing import TYPE_CHECKING, Any, TypedDict, cast
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
 
-from db.database import connect, connect_read, now_utc_iso
+from db.database import connect, connect_read
 from db.repositories.base import rows_to_dicts
 from db.repositories.feedback import FUENTE_REVISION_TI, FUENTES_HUMANAS
 from db.sql_fragments import (
@@ -223,7 +223,7 @@ def _sql_agregado(hasta: str | None) -> tuple[str, list[Any]]:
                    LEAST(substr(l.fecha_publicacion, 1, 10),
                          substr(adj.fecha_adjudicacion, 1, 10)) AS fecha_anchor,
                    l.fecha_publicacion, l.fecha_limite,
-                   l.organo_contratacion AS organo,
+                   l.organo_contratacion AS organo, l.titulo,
                    l.cpv, l.ccaa, l.provincia, l.tipo_contrato, l.fuente,
                    l.importe, l.duracion_valor, l.duracion_unidad,
                    l.procedimiento, l.tramitacion, l.peso_precio_pct,
@@ -312,6 +312,7 @@ def _sql_por_lote(hasta: str | None) -> tuple[str, list[Any]]:
                          substr(adj.fecha_adjudicacion, 1, 10)) AS fecha_anchor,
                    l.fecha_publicacion, l.fecha_limite,
                    l.organo_contratacion AS organo,
+                   CONCAT_WS(' ', l.titulo, lo.titulo) AS titulo,
                    -- El CPV del lote cuando existe: en un expediente mixto
                    -- (obra + mantenimiento) el CPV del expediente es el del
                    -- conjunto y no describe la unidad que se puja.
@@ -548,7 +549,7 @@ class MlDatasetRepository:
         """
         poblacion, params = _poblacion_abierta(estados_cerrados, limit, desde)
         sql = f"""
-            SELECT l.id_externo, l.organo_contratacion AS organo,
+            SELECT l.id_externo, l.organo_contratacion AS organo, l.titulo,
                    l.cpv, l.ccaa, l.provincia, l.tipo_contrato, l.fuente, l.importe,
                    l.fecha_publicacion, l.fecha_limite,
                    l.duracion_valor, l.duracion_unidad,
@@ -588,6 +589,7 @@ class MlDatasetRepository:
         sql = f"""
             WITH abiertas AS (SELECT l.id_externo {poblacion})
             SELECT l.id_externo, l.organo_contratacion AS organo,
+                   CONCAT_WS(' ', l.titulo, lo.titulo) AS titulo,
                    COALESCE(lo.cpv, l.cpv) AS cpv,
                    l.ccaa, l.provincia, l.tipo_contrato, l.fuente, l.importe,
                    lo.importe AS importe_lote,
@@ -1300,9 +1302,9 @@ def guardar_scores_tecnologia(
     """Persiste un lote del clasificador multi-tecnología en su única fuente.
 
     ``licitacion_tecnologia_score`` es el origen de ``ml_tecnologias``,
-    ``ml_tech_principal`` y ``ml_proba_max`` desde ``v136``: el trigger
-    ``trg_lts_derivar_ml`` las recalcula al cerrar la transacción. Por eso aquí
-    **no hay** ``UPDATE`` de esas columnas — hasta 2026-09-18 lo había, y
+    ``ml_tech_principal`` y ``ml_proba_max`` desde ``v136``: ``lts_derivar_ml``
+    las recalcula, una vez por lote (``tecnologia_pliego.guardar_scores``). Por
+    eso aquí **no hay** ``UPDATE`` de esas columnas — hasta 2026-09-18 lo había, y
     reescribía el resumen sin la señal de pliego que otro paso había fundido
     (el clobber que ``tech_signal_merge`` existía para reparar).
 
@@ -1326,9 +1328,16 @@ def guardar_scores_tecnologia(
     2026-10-31 un ``force=True`` sobre ~12.000 filas cayó en mitad por una sola.
     También la que se retiró del radar en ese rato: la etiqueta la devolvería.
     """
-    from db.repositories.tecnologia_pliego import confirmada_sql
+    from db.repositories.tecnologia_pliego import (
+        bloquear_licitaciones,
+        confirmada_sql,
+        guardar_scores,
+    )
 
     with connect() as c:
+        bloquear_licitaciones(
+            c, {*(reemplazar or ()), *(f[0] for f in scores), *(f[1] for f in sin_score)}
+        )
         if reemplazar:
             confirmadas = c.execute(
                 "SELECT s.licitacion_id, s.tecnologia, s.probabilidad, s.threshold_aplicado "
@@ -1343,27 +1352,14 @@ def guardar_scores_tecnologia(
                 "DELETE FROM licitacion_tecnologia_score WHERE licitacion_id = ANY(%s)",
                 (reemplazar,),
             )
-        if scores:
-            # `computed_at` es texto ISO (v151): un `NOW()` aquí lo escribiría
-            # con el formato de salida de Postgres, con espacio en vez de `T`.
-            ahora = now_utc_iso()
-            c.executemany(
-                "INSERT INTO licitacion_tecnologia_score "
-                "(licitacion_id, tecnologia, probabilidad, threshold_aplicado, computed_at) "
-                "SELECT %s, %s, %s, %s, %s "
-                "WHERE EXISTS (SELECT 1 FROM licitaciones WHERE id_externo = %s "
-                "AND (analysis_universe IS NULL OR analysis_universe <> ALL(%s))) "
-                "ON CONFLICT(licitacion_id, tecnologia) DO UPDATE SET "
-                "probabilidad=excluded.probabilidad, "
-                "threshold_aplicado=excluded.threshold_aplicado, "
-                "computed_at=excluded.computed_at",
-                [(*fila, ahora, fila[0], list(UNIVERSOS_RETIRADOS)) for fila in scores],
-            )
+        # Antes de derivar: una etiqueta confirmada manda sobre el «puntuada, nada».
         if sin_score:
             c.executemany(
                 "UPDATE licitaciones SET ml_proba_max = %s WHERE id_externo = %s",
                 sin_score,
             )
+        if scores or reemplazar:
+            guardar_scores(c, scores, vaciadas=reemplazar or ())
 
 
 #: Filas por pasada de :func:`limpiar_ml_proba_fuera_de_poblacion`. La primera

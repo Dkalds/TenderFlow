@@ -276,6 +276,11 @@ trigger pueda perderla.
 `universo_tecnologico_sql` es la misma, así que la vista materializada no se
 reconstruye.
 
+**2027-01-02: por lotes se deriva una vez (`v244`).** El trigger recalcula el resumen por cada
+fila: 21 veces por licitación en el clasificador. `tecnologia_pliego.guardar_scores` lo calla en
+su transacción (`SET LOCAL app.lts_en_lote`) y llama a `lts_derivar_ml` con el lote entero. Quien
+escriba la tabla de otra forma sigue teniendo el trigger.
+
 **2027-01-01: lo que solo dice el pliego pesa menos en el resumen.** Un pliego largo nombra
 varias tecnologías a score 1,0 y `ml_tech_principal` salía por orden alfabético en 255 de 587
 licitaciones abiertas. Al fundirlas (`services.tech_signal._peso_en_el_resumen`), las palabras

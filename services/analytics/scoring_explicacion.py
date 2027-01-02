@@ -79,7 +79,7 @@ FLAG_EXPLICACIONES: dict[str, str] = {
     "sin_plazo": "Sin fecha límite publicada: el plazo puntúa neutral.",
     "sin_titulo": "Sin título en la fuente: no se puede valorar el objeto del contrato.",
     "sin_historico_competencia": (
-        "Sin adjudicaciones históricas de este CPV: la competencia esperada puntúa neutral."
+        "Sin dato de cuántas ofertas esperar: la competencia esperada puntúa neutral."
     ),
     "sin_prediccion": "Sin baja estimada para este expediente: el margen puntúa neutral.",
     "sin_senal_tecnica": (

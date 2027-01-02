@@ -560,6 +560,12 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         "Predicción de baja del modelo candidato, sin servir (modo sombra).",
     ),
     (
+        "ofertas_esperadas",
+        _V,
+        _ML,
+        "Cuántas ofertas se esperan en lo que está en plazo, por contratos parecidos.",
+    ),
+    (
         "predicciones_retencion",
         _V,
         _ML,

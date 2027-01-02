@@ -51,6 +51,19 @@ export const TRAMITE = {
     vacio: SIN_CIFRA,
     desc: true,
   },
+  esperadas: {
+    clase: "tramo",
+    nombre: "Ofertas esperadas",
+    familia: "como",
+    solo: "abiertas",
+    ancho: "w-48",
+    ayuda:
+      "La media de los últimos 24 meses en los contratos del órgano con ese CPV o, si son pocos, en todos los de ese CPV. Una sola oferta también puede ser señal de un pliego a medida. Los negociados sin publicidad no llevan estimación.",
+    lee: (lic) => lic.ofertas_esperadas,
+    unidad: "esperadas",
+    union: "con",
+    vacio: "Sin estimación",
+  },
   precio: {
     clase: "tramo",
     nombre: "Peso del precio",

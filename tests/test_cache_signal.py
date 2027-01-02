@@ -57,11 +57,15 @@ def test_kpi_precompute_avisa_despues_de_persistir(monkeypatch):
         lambda _filas, **_kw: orden.append("persistir") or 1,
     )
     monkeypatch.setattr(kpis, "_filas_de_servicios", list)
+    monkeypatch.setattr(
+        "services.competitive.competencia_esperada.recalcular_ofertas_esperadas",
+        lambda: orden.append("ofertas esperadas") or 1,
+    )
     monkeypatch.setattr(kpis, "signal_cache_invalidation", lambda: orden.append("avisar"))
 
     kpis.run_kpi_precompute()
 
-    assert orden == ["persistir", "avisar"]
+    assert orden == ["persistir", "ofertas esperadas", "avisar"]
 
 
 def test_aggregates_precompute_avisa_despues_de_refrescar(monkeypatch):

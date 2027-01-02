@@ -147,13 +147,12 @@ export function BloqueCompetencia({ pursuit }: { pursuit: Pursuit }) {
   const segmento = datos?.ofertas.estimacion_nivel === "organo_cpv4" ? datos.ofertas.organo_cpv4 : datos?.ofertas.cpv4;
   const rivales = (datos?.rivales.items ?? []).slice(0, MAX_RIVALES);
   const incumbente = datos?.incumbente;
-  const mediaGlobal = datos?.ofertas.estimacion_nivel === "global";
 
   return (
     <Bloque
       pregunta="¿Contra quién?"
       conclusion={
-        n == null || mediaGlobal
+        n == null
           ? "No hay dato de cuántos se presentarán"
           : n === 1
             ? "Se espera una sola oferta"
@@ -168,11 +167,6 @@ export function BloqueCompetencia({ pursuit }: { pursuit: Pursuit }) {
     >
       {n == null && datos?.ofertas.sin_datos ? (
         <p className="text-tf-lede text-muted-foreground font-normal">{datos.ofertas.sin_datos}</p>
-      ) : n != null && mediaGlobal ? (
-        <p className="text-tf-lede text-muted-foreground font-normal">
-          {datos?.cpv4 ? "El CPV no tiene muestra propia" : "El expediente no publica CPV"}. La media de todo el mercado
-          es de unas {formatNumber(n)} {n === 1 ? "oferta" : "ofertas"}.
-        </p>
       ) : segmento ? (
         <div>
           <RepartoOfertas segmento={segmento} className="h-3" />

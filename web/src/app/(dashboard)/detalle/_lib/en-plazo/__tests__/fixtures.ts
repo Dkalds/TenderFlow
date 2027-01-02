@@ -92,6 +92,7 @@ export const COMPLETA = licitacion({
   tramitacion: "2",
   sistema_contratacion: "sda",
   n_lotes: 3,
+  ofertas_esperadas: 2,
   peso_precio_pct: 60,
   garantia_definitiva_pct: 5,
   certificaciones: ["ENS", "ISO 27001", "ISO 9001"],

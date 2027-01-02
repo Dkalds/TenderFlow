@@ -94,6 +94,7 @@ function Ofertas({ data }: { data: CompetenciaEsperada }) {
       {ofertas.estimacion == null ? (
         <p className="text-tf-meta text-muted-foreground mt-1">
           {ofertas.sin_datos ?? "Ningún expediente comparable publica cuántas ofertas recibió."}
+          {ofertas.media_global != null && ` Media de todo el mercado: ${decimal(ofertas.media_global)}.`}
         </p>
       ) : (
         <>
@@ -103,11 +104,11 @@ function Ofertas({ data }: { data: CompetenciaEsperada }) {
               {ofertas.estimacion === 1 ? "oferta esperada" : "ofertas esperadas"}
             </span>
           </p>
-          {segmento ? (
+          {segmento && (
             <>
               <p className="text-tf-meta mt-1.5">
                 Media de {decimal(segmento.media)} en {describirSegmento(segmento.nivel, cpv4, data.ccaa)};{" "}
-                {formatPercent(segmento.pct_oferta_unica, 0)} con oferta única.
+                {formatPercent(segmento.pct_oferta_unica, 0)} con oferta única <GlosarioHint termino="oferta_unica" />.
               </p>
               <RepartoOfertas segmento={segmento} className="mt-2.5" />
               <ul
@@ -131,11 +132,6 @@ function Ofertas({ data }: { data: CompetenciaEsperada }) {
                   : ""}
               </p>
             </>
-          ) : (
-            <p className="text-tf-meta mt-1.5">
-              {ofertas.media_global != null ? `Media de todo el mercado: ${decimal(ofertas.media_global)}. ` : ""}
-              El CPV {cpv4 ?? "del expediente"} no tiene muestra propia en los últimos {ofertas.ventana_meses} meses.
-            </p>
           )}
         </>
       )}

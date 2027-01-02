@@ -42,6 +42,7 @@ const EMPTY_FORM: RuleFormState = {
   provincia: "",
   cierre_desde: "",
   cierre_hasta: "",
+  max_ofertas_esperadas: "",
 };
 
 const CUERPO_VACIO = {
@@ -62,6 +63,7 @@ const CUERPO_VACIO = {
   provincia: null,
   cierre_desde: null,
   cierre_hasta: null,
+  max_ofertas_esperadas: null,
 };
 
 describe("ruleToFormState", () => {
@@ -171,6 +173,7 @@ describe("tieneCriterio", () => {
     ["provincia", "Sevilla"],
     ["cierre_desde", "2027-01-01"],
     ["cierre_hasta", "2027-12-31"],
+    ["max_ofertas_esperadas", "2"],
   ] as [keyof RuleFormState, string][])("basta con %s para que la regla filtre", (campo, valor) => {
     expect(tieneCriterio({ ...EMPTY_FORM, [campo]: valor })).toBe(true);
   });
@@ -199,6 +202,7 @@ describe("prefillToFormState", () => {
     ["ignora las claves que la regla no tiene", { estado: "PUB", fuente: "placsp" }, {}],
     ["un órgano con comas llega entero", { organo: "Valencia, Distrito 3" }, { organo: "Valencia, Distrito 3" }],
     ["traslada el procedimiento", { procedimiento: "6" }, { procedimiento: "6" }],
+    ["la poca competencia de Licitaciones", { ofertas_max: "2" }, { max_ofertas_esperadas: "2" }],
   ])("%s", (_caso, prefill, esperado) => {
     expect(prefillToFormState(prefill)).toEqual({ ...EMPTY_FORM, ...esperado });
   });
