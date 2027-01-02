@@ -21,7 +21,7 @@ export function FaqLanding() {
           {CONTENIDO.faq.map((item) => (
             <div key={item.pregunta} className="grid gap-x-14 gap-y-2 py-6 md:grid-cols-[minmax(0,5fr)_minmax(0,8fr)]">
               <dt className="text-lg leading-snug font-semibold text-balance">{item.pregunta}</dt>
-              <dd className="text-muted-foreground max-w-[66ch] text-base leading-relaxed text-pretty">
+              <dd className="text-muted-foreground max-w-[52ch] text-base leading-relaxed text-pretty">
                 {item.respuesta}
               </dd>
             </div>

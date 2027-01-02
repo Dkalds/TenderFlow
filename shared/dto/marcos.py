@@ -67,7 +67,42 @@ class ContratoBasado(BaseModel):
     fecha_publicacion: str | None = None
 
 
-class MarcoDeLicitacion(BaseModel):
+class NegocioDelMarco(BaseModel):
+    """Contratos basados adjudicados en los últimos doce meses y su importe."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    contratos: int = Field(ge=1)
+    #: Lo adjudicado, no el presupuesto. ``None`` si ninguno publica importe.
+    importe: float | None = None
+
+
+class BasadoAdjudicado(BaseModel):
+    """Un contrato basado ya adjudicado, con lo que se adjudicó."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    licitacion_id: str
+    titulo: str
+    importe_adjudicado: float | None = None
+    fecha_adjudicacion: str
+
+
+class NegocioPorOrigen(BaseModel):
+    """Cuánto negocio genera un marco o un SDA, separado por cómo se sabe.
+
+    Un contrato está en un solo campo. Los dos son ``None`` donde no hay contratos que
+    contar: no se distingue de que la fuente no los publique, así que nunca es cero.
+    """
+
+    #: Los que su fuente enlaza con este marco.
+    negocio_enlazado: NegocioDelMarco | None = None
+    #: Los que adjudicó el mismo órgano dentro de un sistema del mismo tipo sin que la
+    #: fuente diga de cuál: pueden ser de otro. Los de otros órganos adheridos no están.
+    negocio_del_organo: NegocioDelMarco | None = None
+
+
+class MarcoDeLicitacion(NegocioPorOrigen):
     """Lo que se sabe del acuerdo marco o el SDA de un expediente.
 
     En un marco o un SDA, ``admitidos`` y ``vigencia`` son los suyos. En un
@@ -101,6 +136,12 @@ class MarcoDeLicitacion(BaseModel):
     #: publicados, algún admitido sin NIF, o un basado sin marco conocido.
     organizacion_admitida: bool | None = None
     vigencia: VigenciaMarco | None = None
+    #: Un SDA que sigue vivo: se puede entrar hasta que acabe (LCSP, art. 224).
+    admite_empresas: bool = False
+    #: No se sabe qué órgano es: ``negocio_del_organo`` no se ha podido contar.
+    sin_organo: bool = False
+    #: Los últimos que cuenta ``negocio_del_organo``.
+    ultimos_del_organo: list[BasadoAdjudicado] = Field(default_factory=list)
     #: Solo en un marco o un SDA: contratos basados que lo citan. ``None`` si
     #: ninguno lo cita: no se distingue de que su fuente no publique el enlace,
     #: así que nunca es cero.

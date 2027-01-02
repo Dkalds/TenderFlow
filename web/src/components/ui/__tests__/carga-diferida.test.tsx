@@ -72,6 +72,75 @@ describe("Diferido", () => {
     expect(await real()).toHaveAttribute("data-abierto", "false");
   });
 
+  /** Dos con la misma descarga en vuelo, como los menús de dos tarjetas. */
+  function montarDos() {
+    const { promise, resolve } = Promise.withResolvers<typeof Real>();
+    const pendiente = () => promise;
+    const uno = (nombre: string) => (
+      <Diferido
+        cargar={pendiente}
+        props={{}}
+        abreCon="pulsar"
+        disparador={(eventos) => (
+          <button type="button" {...eventos}>
+            {nombre}
+          </button>
+        )}
+      />
+    );
+    render(
+      <>
+        {uno("A")}
+        {uno("B")}
+      </>,
+    );
+    const [a, b] = [screen.getByRole("button", { name: "A" }), screen.getByRole("button", { name: "B" })];
+    return { a, b, resolve };
+  }
+  const abiertos = async () =>
+    (await screen.findAllByRole("button", { name: "real" })).map((boton) => boton.dataset.abierto);
+
+  it("con el puntero, solo se abre la última que se pulsó", async () => {
+    const { a, b, resolve } = montarDos();
+    fireEvent.pointerDown(a, { button: 0 });
+    fireEvent.pointerDown(b, { button: 0 });
+    await act(async () => resolve(Real));
+    expect(await abiertos()).toEqual(["false", "true"]);
+  });
+
+  it("insistir en la misma no la anula", async () => {
+    const { a, resolve } = montarDos();
+    fireEvent.pointerDown(a, { button: 0 });
+    fireEvent.pointerDown(a, { button: 0 });
+    await act(async () => resolve(Real));
+    expect(await abiertos()).toEqual(["true"]);
+  });
+
+  it("con el teclado, tampoco se abre la que se dejó atrás", async () => {
+    const { a, b, resolve } = montarDos();
+    for (const boton of [a, b]) {
+      act(() => boton.focus());
+      fireEvent.keyDown(boton, { key: "Enter" });
+    }
+    await act(async () => resolve(Real));
+    expect(await abiertos()).toEqual(["false", "true"]);
+  });
+
+  it("si la descarga falla, el siguiente gesto la repite pero no la abre solo", async () => {
+    const cargas = [Promise.reject(new Error("sin red")), Promise.resolve(Real)];
+    const disparador = (eventos: object) => (
+      <button type="button" {...eventos}>
+        provisional
+      </button>
+    );
+    const repetir = () => cargas.shift()!;
+    render(<Diferido cargar={repetir} props={{}} abreCon="pulsar" disparador={disparador} />);
+    const provisional = screen.getByRole("button", { name: "provisional" });
+    await act(async () => void fireEvent.pointerDown(provisional, { button: 0 }));
+    fireEvent.pointerEnter(provisional);
+    expect(await real()).toHaveAttribute("data-abierto", "false");
+  });
+
   it("si el provisional tenía el foco, lo recoge el real", async () => {
     const provisional = montar();
     act(() => provisional.focus());

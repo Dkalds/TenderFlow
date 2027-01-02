@@ -21,6 +21,7 @@ from db.connection import en_transaccion as en_transaccion
 from db.database import connect_read
 from db.repositories.aggregates import LicitacionesFilters, build_licitaciones_where
 from db.repositories.base import rows_to_dicts, typed_rows
+from db.sql_fragments import admite_empresas_sql
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -36,6 +37,8 @@ class FilaHistorialPendiente(TypedDict):
     captured_at: object  # texto ISO o timestamp según la revisión; se usa con str()[:10]
     snapshot_json: str
     changed_fields: str | None
+    #: Hoy es un SDA en el que se entra: que conste adjudicado no es que haya acabado.
+    admite_empresas: bool
 
 
 class EventoContratoPendiente(TypedDict):
@@ -75,8 +78,10 @@ def historial_pendiente(
     """Filas de ``licitaciones_history`` con ``id > after_id``, en orden de id."""
     filas = rows_to_dicts(
         conn.execute(
-            "SELECT id, id_externo, captured_at, snapshot_json, changed_fields "
-            "FROM licitaciones_history WHERE id > %s ORDER BY id LIMIT %s",
+            "SELECT h.id, h.id_externo, h.captured_at, h.snapshot_json, h.changed_fields, "
+            f"{admite_empresas_sql()} AS admite_empresas "
+            "FROM licitaciones_history h LEFT JOIN licitaciones l ON l.id_externo = h.id_externo "
+            "WHERE h.id > %s ORDER BY h.id LIMIT %s",
             (after_id, limit),
         )
     )

@@ -89,7 +89,11 @@ export default function MercadoPage() {
           }}
         />
       ) : consulta.isError ? (
-        <FalloMercado onReintentar={() => void consulta.refetch()} reintentando={consulta.isFetching} />
+        <FalloMercado
+          error={consulta.error}
+          onReintentar={() => void consulta.refetch()}
+          reintentando={consulta.isFetching}
+        />
       ) : (
         <CargandoMercado />
       )}

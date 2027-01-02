@@ -3111,7 +3111,7 @@ export interface paths {
         };
         /**
          * Todas las licitaciones abiertas y en plazo, con su Score
-         * @description Lo abierto cuya fecha límite no ha pasado, sin paginar.
+         * @description Lo abierto cuya fecha límite no ha pasado y los SDA que siguen vivos, sin paginar.
          *
          *     El Score es el de quien pregunta, con su perfil en la organización activa: el mismo
          *     que da ``/analytics/scoring``.
@@ -8811,6 +8811,20 @@ export interface components {
             /** Total */
             total: number;
         };
+        /**
+         * BasadoAdjudicado
+         * @description Un contrato basado ya adjudicado, con lo que se adjudicó.
+         */
+        BasadoAdjudicado: {
+            /** Fecha Adjudicacion */
+            fecha_adjudicacion: string;
+            /** Importe Adjudicado */
+            importe_adjudicado?: number | null;
+            /** Licitacion Id */
+            licitacion_id: string;
+            /** Titulo */
+            titulo: string;
+        };
         /** BaseDatos */
         BaseDatos: {
             /** Crece 30D */
@@ -12640,6 +12654,12 @@ export interface components {
             /** Items */
             items: components["schemas"]["LicitacionEnPlazo"][];
             /**
+             * Sin Negocio
+             * @description No se pudo contar lo que han generado los marcos y los SDA: van sin ello.
+             * @default false
+             */
+            sin_negocio: boolean;
+            /**
              * Sin Pliegos
              * @description No se pudo leer lo que sale de los pliegos: van sin estado ni certificaciones.
              * @default false
@@ -15439,7 +15459,10 @@ export interface components {
         };
         /**
          * LicitacionEnPlazo
-         * @description Una licitación a la que todavía se puede ofertar.
+         * @description Una licitación a la que todavía se puede ofertar, o un SDA en el que aún se entra.
+         *
+         *     ``fecha_limite`` es hasta cuándo: en un SDA con la primera fase cerrada, su fin si está
+         *     publicado, y ``None`` si solo se puede estimar. El negocio es el de los marcos y los SDA.
          */
         LicitacionEnPlazo: {
             /** Admite Prorroga */
@@ -15499,6 +15522,8 @@ export interface components {
             ml_tecnologias?: string | null;
             /** N Lotes */
             n_lotes?: number | null;
+            negocio_del_organo?: components["schemas"]["NegocioDelMarco"] | null;
+            negocio_enlazado?: components["schemas"]["NegocioDelMarco"] | null;
             /** Ofertas Esperadas */
             ofertas_esperadas?: number | null;
             /** Organo Contratacion */
@@ -15836,6 +15861,11 @@ export interface components {
          *     ``None`` —sin dato—, nunca cero.
          */
         MarcoDeLicitacion: {
+            /**
+             * Admite Empresas
+             * @default false
+             */
+            admite_empresas: boolean;
             /** Admitidos */
             admitidos?: components["schemas"]["AdmitidoMarco"][];
             /** Admitidos Total */
@@ -15851,10 +15881,19 @@ export interface components {
             marco?: components["schemas"]["MarcoEnlazado"] | null;
             /** Marco Referencia */
             marco_referencia?: string | null;
+            negocio_del_organo?: components["schemas"]["NegocioDelMarco"] | null;
+            negocio_enlazado?: components["schemas"]["NegocioDelMarco"] | null;
             /** Organizacion Admitida */
             organizacion_admitida?: boolean | null;
+            /**
+             * Sin Organo
+             * @default false
+             */
+            sin_organo: boolean;
             /** Sistema */
             sistema?: ("ninguno" | "marco" | "sda" | "basado_marco" | "basado_sda") | null;
+            /** Ultimos Del Organo */
+            ultimos_del_organo?: components["schemas"]["BasadoAdjudicado"][];
             vigencia?: components["schemas"]["VigenciaMarco"] | null;
         };
         /**
@@ -16549,6 +16588,16 @@ export interface components {
         MyApiKeysResult: {
             /** Items */
             items?: components["schemas"]["MyApiKeyOut"][];
+        };
+        /**
+         * NegocioDelMarco
+         * @description Contratos basados adjudicados en los últimos doce meses y su importe.
+         */
+        NegocioDelMarco: {
+            /** Contratos */
+            contratos: number;
+            /** Importe */
+            importe?: number | null;
         };
         /**
          * NotificationChannelOut
@@ -20397,6 +20446,11 @@ export interface components {
          */
         PursuitDetail: {
             adjudicacion?: components["schemas"]["PursuitAdjudicacionDetectada"] | null;
+            /**
+             * Admite Empresas
+             * @default false
+             */
+            admite_empresas: boolean;
             /** Awarded Amount Eur */
             awarded_amount_eur?: number | null;
             /** Closed At */
@@ -20615,6 +20669,11 @@ export interface components {
          * @description Oportunidad enriquecida con los datos básicos de su licitación.
          */
         PursuitSummary: {
+            /**
+             * Admite Empresas
+             * @default false
+             */
+            admite_empresas: boolean;
             /** Awarded Amount Eur */
             awarded_amount_eur?: number | null;
             /** Closed At */
@@ -24628,6 +24687,12 @@ export interface components {
          */
         VencimientosKpis: {
             /**
+             * Abiertas
+             * @description Las que enseña `/licitaciones/en-plazo`: las de `en_plazo` y los sistemas dinámicos que siguen vivos, que no están en `dias`.
+             * @default 0
+             */
+            abiertas: number;
+            /**
              * En Plazo
              * @description Cierres de hoy en adelante, sin límite.
              * @default 0
@@ -24661,6 +24726,12 @@ export interface components {
          * @description Serie diaria de cierres en la ventana pedida y KPIs de cierre.
          */
         VencimientosResult: {
+            /**
+             * Abiertas Despues
+             * @description Las de `kpis.abiertas` que acaban después de `hasta`.
+             * @default 0
+             */
+            abiertas_despues: number;
             /** Desde */
             desde: string;
             /**
@@ -24963,6 +25034,12 @@ export interface components {
          * @description Favorito del usuario enriquecido con la licitación (LEFT JOIN).
          */
         WatchlistFavoriteItem: {
+            /**
+             * Admite Empresas
+             * @description Es un sistema dinámico en el que hoy se puede entrar, aunque conste adjudicado o su `fecha_limite`, la de la primera fase, haya pasado.
+             * @default false
+             */
+            admite_empresas: boolean;
             /** Created At */
             created_at: string | null;
             /** Estado */
@@ -28208,7 +28285,7 @@ export interface operations {
                 procedimiento?: string | null;
                 /** @description Sólo las que siguen abiertas */
                 solo_abiertas?: boolean;
-                /** @description Sólo las que cierran hoy o después */
+                /** @description Sólo las que enseña `/licitaciones/en-plazo` */
                 en_plazo?: boolean;
             };
             header?: {
@@ -33610,6 +33687,8 @@ export interface operations {
     list_ids_api_v1_licitaciones_ids_get: {
         parameters: {
             query?: {
+                /** @description Sólo las que da `/licitaciones/en-plazo` */
+                en_plazo?: boolean;
                 /** @description Búsqueda en título y descripción */
                 q?: string | null;
                 /** @description Código de estado (PUB, EV, ADJ…) */

@@ -9,7 +9,7 @@
 import { formatNumber, formatPercent } from "@/lib/utils";
 
 import type { Competitor, CompetitorsData, Metrica } from "../_hooks/competidores-types";
-import { zonaHhi } from "../_hooks/mercado-segmentos";
+import { MINIMO_PARA_DOMINAR, zonaHhi } from "../_hooks/mercado-segmentos";
 import { nombresCortos } from "./nombre-empresa";
 import type { Tramo } from "./tramo";
 
@@ -115,10 +115,16 @@ function manda(empresas: Empresa[], metrica: Metrica, mercado: string, cuando: s
 
 const REPARTO = { competitivo: "Reparto abierto", moderado: "Reparto moderado", concentrado: "Muy concentrado" };
 
-/** Lo que dice el índice de concentración, en dos palabras. */
-export const nombreReparto = (hhi: number): string => REPARTO[zonaHhi(hhi)];
+/** Lo que dice el índice de concentración, en dos palabras; con muy pocos contratos no dice nada. */
+export const nombreReparto = (hhi: number, contratos: number): string =>
+  contratos < MINIMO_PARA_DOMINAR ? "Pocos datos" : REPARTO[zonaHhi(hhi)];
 
-function reparto(empresas: Empresa[], metrica: Metrica, mercado: string, hhi: number): Respuesta {
+function reparto(
+  empresas: Empresa[],
+  metrica: Metrica,
+  mercado: string,
+  { hhi, total_adjudicaciones: contratos }: CompetitorsData,
+): Respuesta {
   const primeras = empresas.slice(0, PRIMERAS);
   const suma = primeras.reduce((s, e) => s + e.parte, 0);
   const n = primeras.length;
@@ -127,8 +133,8 @@ function reparto(empresas: Empresa[], metrica: Metrica, mercado: string, hhi: nu
   const indice = !hhi
     ? "Sin importes publicados"
     : metrica === "count"
-      ? `Por importe, ${nombreReparto(hhi).toLowerCase()}`
-      : nombreReparto(hhi);
+      ? `Por importe, ${nombreReparto(hhi, contratos).toLowerCase()}`
+      : nombreReparto(hhi, contratos);
   const corta = [`${quienes}, el ${formatPercent(suma)}`, indice] as const;
   if (empresas.length <= PRIMERAS)
     return {
@@ -215,7 +221,7 @@ export function respuestas(
         : "del mercado";
   return {
     manda: manda(empresas, metrica, mercado, cuando),
-    reparto: reparto(empresas, metrica, mercado, data.hhi),
+    reparto: reparto(empresas, metrica, mercado, data),
     baja: baja(empresas),
     mueve: mueve(empresas, data, antes),
   };

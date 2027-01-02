@@ -51,6 +51,16 @@ def test_el_cierre_recibe_la_lista_de_destinos_de_los_webhooks(env: dict[str, An
     assert env.get("WEBHOOK_ALLOWED_HOSTS") == "${{ vars.WEBHOOK_ALLOWED_HOSTS }}"
 
 
+def test_el_examen_de_modelos_puede_avisar_por_correo_de_un_relevo() -> None:
+    (env,) = (
+        paso["env"]
+        for paso in pasos(todos()["modelos-ia.yml"])
+        if "-m scheduler.jobs.modelos_ia" in paso.get("run", "")
+    )
+    for clave in ("ALERT_EMAIL_TO", "ALERT_SMTP_USER", "ALERT_SMTP_PASSWORD"):
+        assert env.get(clave) == f"${{{{ secrets.{clave} }}}}"
+
+
 @pytest.mark.usefixtures("_claves_limpias")
 @pytest.mark.parametrize("env", _CIERRES.values(), ids=_CIERRES.keys())
 def test_el_enlace_de_baja_del_cierre_va_al_sitio_y_la_api_lo_acepta(

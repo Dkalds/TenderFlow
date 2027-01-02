@@ -6,7 +6,17 @@ from collections.abc import Mapping, Sequence
 from datetime import date
 from typing import Any, Final
 
-from sqlalchemy import ColumnElement, Select, and_, func, literal_column, or_, select, true
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    TextClause,
+    and_,
+    func,
+    literal_column,
+    or_,
+    select,
+    true,
+)
 
 from db.database import connect_read
 from db.models import compile_query, licitaciones
@@ -31,7 +41,8 @@ from db.repositories.licitaciones.filtros import (
     _orden,
     _orden_cursor,
 )
-from db.sql_fragments import clave_adscripcion_sql
+from db.sql_fragments import cierre_sql, clave_adscripcion_sql, en_plazo_sql
+from db.terminos_busqueda import a_core
 from shared.dto import FiltrosLicitacion
 
 #: Las columnas de ``licitaciones`` que la lista en plazo enseña además del resumen.
@@ -299,12 +310,16 @@ class ListadoMixin(FiltrosMixin):
     def list_en_plazo(self, hoy: date) -> list[LicitacionDeListaRow]:
         """Todo lo abierto cuya fecha límite no ha pasado, de lo que antes cierra a lo que más tarda.
 
-        Sin lo que sale de otras tablas, que lo da :meth:`de_otras_tablas`. El universo es el del listado con ``solo_abiertas`` y ``cierre_desde``: lo que se
-        ve aquí y lo que cuenta ``/licitaciones/cursor`` con esos filtros es lo mismo.
+        Es lo que da :meth:`list_cursor` con ``solo_abiertas`` y ``cierre_desde``, y además los
+        SDA que siguen vivos, aunque consten como adjudicados o sin fecha límite. Aquí
+        ``fecha_limite`` es hasta cuándo se puede entrar (:func:`db.sql_fragments.cierre_sql`).
+        Sin lo que sale de otras tablas, que lo da :meth:`de_otras_tablas`.
         """
+        dia = hoy.isoformat()
+        cierre = a_core(f"{cierre_sql('licitaciones')} AS fecha_limite", [dia, dia])
         # shortcut: sin LIMIT porque lo vivo son unos cientos de filas (790 en diciembre
         # de 2026, antes de recortar al universo tecnológico), paginar si pasa de 3.000.
-        return self._filas_de_lista(LicitacionDeListaRow, [], *self._en_plazo(hoy))
+        return self._filas_de_lista(LicitacionDeListaRow, [], *self._en_plazo(hoy), cierre=cierre)
 
     def de_otras_tablas(self, ids: Sequence[str]) -> dict[str, DeOtrasTablasRow]:
         """``id_externo -> columnas`` de la lista que no están en ``licitaciones``."""
@@ -345,25 +360,35 @@ class ListadoMixin(FiltrosMixin):
             licitaciones.c.id_externo == func.any(list(ids)),
         )
 
-    def ids_del_listado(self, filtros: FiltrosLicitacion) -> list[str]:
-        """El id de todo lo que :meth:`list_cursor` recorrería con esos filtros."""
-        return self._ids(select(licitaciones.c.id_externo).where(*self._base_filters(filtros)))
+    def ids_del_listado(
+        self, filtros: FiltrosLicitacion, *, en_plazo: date | None = None
+    ) -> list[str]:
+        """El id de todo lo que :meth:`list_cursor` recorrería con esos filtros.
 
-    def _en_plazo(self, hoy: date) -> list[Clausula]:
-        return self._base_filters(
-            FiltrosLicitacion(solo_abiertas=True, cierre_desde=hoy.isoformat())
-        )
+        Con ``en_plazo``, solo los que :meth:`list_en_plazo` daría ese día.
+        """
+        donde = self._en_plazo(en_plazo, filtros) if en_plazo else self._base_filters(filtros)
+        return self._ids(select(licitaciones.c.id_externo).where(*donde))
+
+    def _en_plazo(self, hoy: date, filtros: FiltrosLicitacion | None = None) -> list[Clausula]:
+        dia = hoy.isoformat()
+        return [*self._base_filters(filtros), a_core(en_plazo_sql("licitaciones"), [dia, dia])]
 
     def _ids(self, stmt: Select[tuple[str]]) -> list[str]:
         with connect_read() as c:
             return [str(fila[0]) for fila in c.execute(*compile_query(stmt)).fetchall()]
 
     def _filas_de_lista[Fila: Mapping[str, object]](
-        self, fila: type[Fila], otras: Sequence[Columna], *donde: Clausula
+        self,
+        fila: type[Fila],
+        otras: Sequence[Columna],
+        *donde: Clausula,
+        cierre: TextClause | None = None,
     ) -> list[Fila]:
+        limite = licitaciones.c.fecha_limite if cierre is None else cierre
         stmt = (
             select(
-                *_columnas_resumen(),
+                *(limite if c is licitaciones.c.fecha_limite else c for c in _columnas_resumen()),
                 *(licitaciones.c[nombre] for nombre in _SOLO_EN_PLAZO),
                 *otras,
             )

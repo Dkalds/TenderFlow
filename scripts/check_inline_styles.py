@@ -29,12 +29,11 @@ a la política actual, que da cero violaciones de estilo.
    ``RadarEsqueleto`` y ``--hitos`` de la ficha.
 3. **Lo que este script no puede contar**, porque no es JSX del repo:
 
-   - el ``<style>`` que sonner inyecta al importarse (sin opción de nonce):
-     sin más, el toaster perdía ``position: fixed`` y ningún toast se veía.
-     ``toaster-sonner.tsx`` importa ya ``sonner/dist/styles.css`` como hoja de
-     la app, y con ella el toast sale idéntico píxel a píxel, en claro y en
-     oscuro, con las dos políticas. Lo que queda es la violación: el
-     ``<style>`` inyectado se sigue bloqueando, dos veces por carga de página;
+   - resuelto: el ``<style>`` que sonner inyecta al importarse (sin opción de
+     nonce): sin más, el toaster perdía ``position: fixed`` y ningún toast se
+     veía. ``toaster-sonner.tsx`` importa ``sonner/dist/styles.css`` como hoja
+     de la app, y el ``<style>`` pasa por su huella (``ESTILO_SONNER`` en
+     ``proxy.ts``), así que tampoco viola ya dos veces por carga de página;
    - resuelto: el ``<style>`` de next-themes en las páginas prerenderizadas,
      que inyectaba ``disableTransitionOnChange``; el layout público ya no lo
      pide, y las públicas solo violan por el ``color:transparent`` de abajo;

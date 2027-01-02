@@ -196,8 +196,8 @@ def get_resumen_novedades_desde(
     ya resuelto por la ruta: la última visita de ``notification_reads``, la
     misma que usa la banda «desde tu última visita»
     (:func:`services.novedades.corte_ultima_visita`). Sin ``filters``, el
-    mercado entero. ``en_plazo`` deja solo las que cierran hoy o después, con el
-    mismo «hoy» que ``VencimientosKpis.en_plazo``.
+    mercado entero. ``en_plazo`` deja solo las que cuenta
+    ``VencimientosKpis.en_plazo``, con el mismo «hoy».
 
     Hubo una gemela por ``user_id`` que contaba desde ``users.last_login``,
     una columna que ninguna migración crea: siempre devolvía vacío. El Resumen
@@ -209,7 +209,7 @@ def get_resumen_novedades_desde(
         to_repo_filters(filters) if filters is not None else None,
         desde_iso=desde_iso,
         sample_limit=_NOVEDADES_SAMPLE,
-        cierre_desde_iso=hoy_peninsular().isoformat() if en_plazo else None,
+        en_plazo_iso=hoy_peninsular().isoformat() if en_plazo else None,
     )
     sample = [ResumenNovedadesSample(**row) for row in rows]
 

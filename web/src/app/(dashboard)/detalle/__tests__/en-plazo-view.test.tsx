@@ -315,7 +315,7 @@ describe("EnPlazoView: filtrar", () => {
     await titular(/^2 licitaciones abiertas/);
     expect(titulos()).toEqual([REDES, OFIMATICA]);
     expect(pedidas(api, "/licitaciones/ids")).toEqual([
-      "GET /api/v1/licitaciones/ids?solo_abiertas=true&cierre_desde=2026-12-31&q=campus&organization_id=3",
+      "GET /api/v1/licitaciones/ids?en_plazo=true&q=campus&organization_id=3",
     ]);
   });
 
@@ -357,6 +357,27 @@ describe("EnPlazoView: filtrar", () => {
     expect(await boton(/^Score de 75 o más/)).toHaveAttribute("aria-pressed", "true");
     await pulsar(/^Cierran en 7 días/);
     await enUrl("score_min=75");
+  });
+
+  it("CU-36 — «Marcos y SDA» deja en los que se puede entrar, el que más genera arriba", async () => {
+    const sda = (id_externo: string, titulo: string, importe: number | null) =>
+      licitacion({
+        id_externo,
+        titulo,
+        sistema_contratacion: "sda",
+        fecha_limite: null,
+        negocio_del_organo: importe ? { contratos: 2, importe } : null,
+      });
+    items = [...ITEMS, sda("s1", "SDA de redes", null), sda("s2", "SDA de nube", 511_400)];
+    const enUrl = pintar();
+    await titular(/^5 /);
+    await pulsar(/^Marcos y SDA\W+2$/);
+    await enUrl("sistema=marco,sda&orden=basados_organo.desc&cols=sistema,basados_organo,cierre,score");
+    await waitFor(() => expect(titulos()).toEqual(["SDA de nube", "SDA de redes"]));
+    expect(screen.getByRole("row", { name: /SDA de nube/ })).toHaveTextContent(/511\.400\s€2 contratos/);
+    expect(screen.getByRole("row", { name: /SDA de redes/ })).toHaveTextContent("Sin dato");
+    await pulsar(/^Marcos y SDA/);
+    await enUrl("");
   });
 
   it("el campo completa los nombres, dice cuántas quedarían y se recorre con las flechas", async () => {
@@ -719,6 +740,21 @@ describe("EnPlazoView: ordenar, agrupar y columnas", () => {
       "si no caben todas las que ordenan, se queda la primera",
       "?plazo=cerradas&orden=adjudicado.desc,cierre.desc,importe.desc",
       ["Tecnología", "Importe", "Adjudicatario"],
+    ],
+    [
+      "de las de «Marcos y SDA» se quedan la cifra, el cierre y el Score",
+      "?orden=basados_organo.desc&cols=sistema,basados_organo,cierre,score",
+      ["Acuerdo marco o SDA"],
+    ],
+    [
+      "con contratos enlazados, la primera cifra que ordena, el cierre y el Score",
+      "?orden=basados.desc,basados_organo.desc&cols=sistema,basados,basados_organo,cierre,score",
+      ["Acuerdo marco o SDA", "Basados del órgano"],
+    ],
+    [
+      "ordenadas por el cierre, la cifra sigue ahí",
+      "?orden=cierre&cols=sistema,basados_organo,cierre,score",
+      ["Acuerdo marco o SDA"],
     ],
     ["elegidas a mano salen todas", "?cols=score,ccaa,importe,cierre,tecnologia", []],
   ])("en una tableta, %s", async (_caso, url, fuera) => {
@@ -1174,6 +1210,23 @@ describe("EnPlazoView: abiertas, cerradas o todas", () => {
     await titular(/^1 licitación cerrada en Madrid$/);
   });
 
+  it("CU-36 — en un marco cerrado los basados no se cuentan, y no dice «Sin dato»", async () => {
+    const marco = (id_externo: string, titulo: string, mas: object) =>
+      licitacion({ id_externo, titulo, sistema_contratacion: "marco", ...mas });
+    items = [marco("a", "Marco abierto", { negocio_enlazado: null, negocio_del_organo: null })];
+    fuera = () => fueraDePlazo([marco("c", "Marco cerrado", { estado: "RES", fecha_limite: "2026-11-10" })]);
+    pintar("?plazo=todas&cols=basados,basados_organo");
+    await titular(/^2 licitaciones$/);
+    const celdas = (titulo: string) =>
+      within(filaDe(titulo))
+        .getAllByRole("cell")
+        .slice(2)
+        .map((celda) => celda.textContent);
+    expect(celdas("Marco cerrado")).toEqual(["—", "—"]);
+    // La fuente no da los del abierto.
+    expect(celdas("Marco abierto")).toEqual(["Sin dato", "Sin dato"]);
+  });
+
   it("las cerradas enseñan cómo acabaron, y se filtran por ello", async () => {
     const enUrl = pintar("?plazo=cerradas");
     await titular(/^2 licitaciones cerradas$/);
@@ -1581,6 +1634,23 @@ describe("EnPlazoView: cuando no hay lista", () => {
     await titular(/^2 licitaciones abiertas en Madrid que piden ENS$/);
   });
 
+  it("CU-36 — sin contar los contratos basados lo dice, y su filtro espera", async () => {
+    const sda = licitacion({ id_externo: "s1", titulo: "SDA de nube", sistema_contratacion: "sda" });
+    enPlazo = () => ({ items: [sda], sin_negocio: true });
+    pintar("?basados_organo_min=1000&cols=basados_organo");
+    await titular(/^1 licitación abierta$/);
+    expect(screen.getByText("No hemos podido contar los contratos basados.")).toBeInTheDocument();
+    expect(screen.getByText(/La lista está sin ese filtro\./)).toBeInTheDocument();
+    // «Sin dato» sería decir que la fuente no lo da.
+    expect(screen.getByRole("cell", { name: "—" })).toBeInTheDocument();
+    expect(screen.queryByRole("cell", { name: "Sin dato" })).not.toBeInTheDocument();
+
+    enPlazo = () => ({ items: [{ ...sda, negocio_del_organo: { contratos: 2, importe: 511_400 } }] });
+    await pulsar("Reintentar");
+    await waitFor(() => expect(screen.getByRole("row", { name: /SDA de nube/ })).toHaveTextContent(/511\.400/));
+    expect(screen.queryByText(/No hemos podido/)).not.toBeInTheDocument();
+  });
+
   describe("con el reloj en la mano", () => {
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], shouldAdvanceTime: true });
@@ -1701,6 +1771,23 @@ describe("EnPlazoView: en el móvil", () => {
     await titular(/^3 /);
     const tarjeta = screen.getByRole("checkbox", { name: `Seleccionar ${SAP}` }).closest("li");
     expect(tarjeta).toHaveTextContent("Cataluña");
+  });
+
+  it("CU-36 — la tarjeta de un marco dice los contratos basados aunque no publiquen importe", async () => {
+    const titulo = "SDA de nube";
+    items = [
+      licitacion({
+        id_externo: "s1",
+        titulo,
+        negocio_enlazado: { contratos: 1, importe: null },
+        negocio_del_organo: { contratos: 3, importe: 511_400 },
+      }),
+    ];
+    pintar();
+    await titular(/^1 /);
+    const tarjeta = screen.getByRole("checkbox", { name: `Seleccionar ${titulo}` }).closest("li");
+    expect(tarjeta).toHaveTextContent("Contratos basados en 12 meses: 1 contrato sin importe");
+    expect(tarjeta).toHaveTextContent(/Basados del órgano en 12 meses: 511/);
   });
 
   it("si falla la búsqueda, la hoja de filtros tampoco dice cuántas hay", async () => {

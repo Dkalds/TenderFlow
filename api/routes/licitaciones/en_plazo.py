@@ -29,16 +29,22 @@ from services.licitaciones_lista import (
     filas_en_plazo,
     nombres_de_grupos_cpv,
 )
+from services.marcos import negocio_de
+from shared.dto.marcos import NegocioPorOrigen
 from shared.identity import Principal
-from shared.sistema_contratacion import SistemaContratacion
+from shared.sistema_contratacion import MARCOS, SistemaContratacion
 
 log = get_logger(__name__)
 
 router = APIRouter(tags=["licitaciones"])
 
 
-class LicitacionEnPlazo(LicitacionSummary):
-    """Una licitación a la que todavía se puede ofertar."""
+class LicitacionEnPlazo(LicitacionSummary, NegocioPorOrigen):
+    """Una licitación a la que todavía se puede ofertar, o un SDA en el que aún se entra.
+
+    ``fecha_limite`` es hasta cuándo: en un SDA con la primera fase cerrada, su fin si está
+    publicado, y ``None`` si solo se puede estimar. El negocio es el de los marcos y los SDA.
+    """
 
     #: Con un solo nombre por provincia, aunque el anuncio solo traiga su código NUTS.
     provincia: str | None = None
@@ -101,6 +107,10 @@ class EnPlazoResult(BaseModel):
         default=False,
         description="No se pudo leer lo que sale de los pliegos: van sin estado ni certificaciones.",
     )
+    sin_negocio: bool = Field(
+        default=False,
+        description="No se pudo contar lo que han generado los marcos y los SDA: van sin ello.",
+    )
     grupos_cpv: list[CpvNombre] = Field(
         default_factory=list, description="El nombre de cada ``grupo_cpv`` que sale en la lista."
     )
@@ -108,7 +118,7 @@ class EnPlazoResult(BaseModel):
 
 def _completo(resultado: object) -> bool:
     return isinstance(resultado, EnPlazoResult) and not (
-        resultado.sin_score or resultado.sin_pliegos
+        resultado.sin_score or resultado.sin_pliegos or resultado.sin_negocio
     )
 
 
@@ -120,7 +130,7 @@ def _completo(resultado: object) -> bool:
 )
 @cache_response(ttl=300, cpu_bound=True, guardar_si=_completo)
 def list_en_plazo(_user: Principal = Depends(require_organization())) -> EnPlazoResult:
-    """Lo abierto cuya fecha límite no ha pasado, sin paginar.
+    """Lo abierto cuya fecha límite no ha pasado y los SDA que siguen vivos, sin paginar.
 
     El Score es el de quien pregunta, con su perfil en la organización activa: el mismo
     que da ``/analytics/scoring``.
@@ -128,6 +138,14 @@ def list_en_plazo(_user: Principal = Depends(require_organization())) -> EnPlazo
     with lecturas_agrupadas():
         filas = filas_en_plazo()
         ids = [f["id_externo"] for f in filas]
+        sin_negocio = False
+        try:
+            negocio = negocio_de(
+                [f["id_externo"] for f in filas if f["sistema_contratacion"] in MARCOS]
+            )
+        except Exception:
+            log.exception("en_plazo_sin_negocio", filas=len(filas))
+            negocio, sin_negocio = {}, True
         try:
             certificaciones = certificaciones_pedidas(ids)
         except Exception:
@@ -149,7 +167,13 @@ def list_en_plazo(_user: Principal = Depends(require_organization())) -> EnPlazo
         score, band = puntos.get(f["id_externo"], (None, None))
         items.append(
             LicitacionEnPlazo.model_validate(
-                {**f, **columnas_de_lista(f, certificaciones), "score": score, "band": band}
+                {
+                    **f,
+                    **columnas_de_lista(f, certificaciones),
+                    **dict(negocio.get(f["id_externo"], NegocioPorOrigen())),
+                    "score": score,
+                    "band": band,
+                }
             )
         )
     nombres = nombres_de_grupos_cpv({item.grupo_cpv for item in items})
@@ -157,6 +181,7 @@ def list_en_plazo(_user: Principal = Depends(require_organization())) -> EnPlazo
         items=items,
         sin_score=sin_score,
         sin_pliegos=certificaciones is None,
+        sin_negocio=sin_negocio,
         grupos_cpv=[CpvNombre(codigo=c, nombre=n) for c, n in nombres.items()],
     )
 

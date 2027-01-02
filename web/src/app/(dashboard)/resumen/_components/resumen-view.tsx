@@ -100,7 +100,7 @@ export function ResumenView() {
   ];
   // Lo de la ficha no queda apagado en el mapa: si ya no es de la clase filtrada, se ve todo.
   const filtroVigente = filtro !== "todo" && licitacion?.clase === CLASE[filtro] ? filtro : "todo";
-  const lejos = mercado?.despues ?? null;
+  const lejos = mercado?.abiertas_despues ?? null;
   const hayPuntos = mercado != null && mercado.total > 0;
   const medidas = useMedidas(
     lienzo,
@@ -230,7 +230,7 @@ export function ResumenView() {
                   elegidos.count,
                   [...costa.delEquipo.values()].filter((dia) => dia >= elegidos.de && dia <= elegidos.a).length,
                 )}
-                enPlazo={mercado.kpis.en_plazo}
+                enPlazo={mercado.kpis.abiertas}
                 onIr={irAlDia}
               />
             )}

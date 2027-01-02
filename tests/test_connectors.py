@@ -595,6 +595,19 @@ def test_ted_una_fecha_que_no_existe_queda_sin_informar():
     assert (lic.duracion_valor, lic.duracion_unidad) == (None, None)
 
 
+def test_ted_sin_plazo_de_ofertas_vale_el_de_pedir_participar():
+    """Un restringido o un SDA solo publica ese (895051-2026 cierra así)."""
+    lic = parsear_ted(
+        {
+            "deadline-receipt-tender-date-lot": None,
+            "deadline-receipt-request-date-lot": ["2030-12-23+01:00"],
+        }
+    ).licitacion
+
+    assert lic.fecha_limite == "2030-12-23"
+    assert {"deadline-receipt-request-date-lot", "procedure-type"} <= set(_FIELDS)
+
+
 def test_ted_parse_award_notice_crea_adjudicacion():
     parsed = parsear_ted(
         {

@@ -202,6 +202,7 @@ def _emitir_cambio_seguido(
     despues: dict[str, Any],
     changed: list[str],
     seguidores: Sequence[Seguidor],
+    admite_empresas: bool,
 ) -> bool:
     """Escribe ``licitacion.cambiada`` si el expediente lo sigue alguien.
 
@@ -234,7 +235,9 @@ def _emitir_cambio_seguido(
     # cambio real (`valores`), no sobre `changed`, para que un campo que la
     # fuente reescribió con el mismo valor no gane el titular.
     try:
-        aviso = clasificar_cambio(antes, despues, sorted(valores))
+        aviso = clasificar_cambio(
+            antes, {**despues, "admite_empresas": admite_empresas}, sorted(valores)
+        )
     except Exception:
         # Sin titular propio, pero avisado: el lote lleva los expedientes que
         # siguen todas las organizaciones y no puede pararse en uno.
@@ -515,6 +518,7 @@ def _derivar_siguiente_lote(batch_size: int) -> tuple[int, int | None]:
                 despues=despues_state,
                 changed=changed,
                 seguidores=seguidores.get(ext_id, []),
+                admite_empresas=row["admite_empresas"],
             ):
                 avisados += 1
             for campo in changed:

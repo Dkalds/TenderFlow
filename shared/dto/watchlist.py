@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from shared.dto.primitivas import PgDateTime
 
@@ -54,6 +54,13 @@ class WatchlistFavoriteItem(BaseModel):
     estado: str | None
     fecha_publicacion: str | None
     fecha_limite: str | None
+    admite_empresas: bool = Field(
+        default=False,
+        description=(
+            "Es un sistema dinámico en el que hoy se puede entrar, aunque conste adjudicado o su "
+            "`fecha_limite`, la de la primera fase, haya pasado."
+        ),
+    )
 
 
 class WatchlistFavoritesResult(BaseModel):

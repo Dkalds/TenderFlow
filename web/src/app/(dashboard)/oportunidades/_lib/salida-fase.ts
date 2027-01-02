@@ -162,7 +162,7 @@ function pasosDeFase(fase: PursuitStatus, pursuit: Pursuit, contexto: ContextoSa
         {
           clave: "plazo",
           texto: "Fecha límite conocida",
-          hecho: pursuit.tender_deadline != null,
+          hecho: pursuit.tender_deadline != null || pursuit.admite_empresas,
         },
         {
           clave: "proxima",

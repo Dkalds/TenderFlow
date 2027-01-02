@@ -157,7 +157,8 @@ export function OfertasPendientes({
               <button
                 type="button"
                 aria-pressed={marcada}
-                aria-label={`¿Y si ganas ${nombreDe(oferta)}? ${dinero(oferta.importe_eur)}`}
+                // Empieza por lo que se ve, como los estratos de `montana.tsx`.
+                aria-label={`${nombreDe(oferta)} ${dinero(oferta.importe_eur)}: ¿y si la ganas?`}
                 onClick={() => onAlternar(oferta)}
                 className={cn(
                   "text-tf-body @container flex w-full items-center gap-2 px-3.5 text-left hover:brightness-110 focus-visible:relative focus-visible:z-10 max-lg:h-12 max-lg:rounded-md lg:h-full",
@@ -173,7 +174,7 @@ export function OfertasPendientes({
                 >
                   {marcada ? <Check className="size-3.5" strokeWidth={3} /> : null}
                 </span>
-                <span className="min-w-0 flex-1 truncate font-semibold">{nombreDe(oferta)}</span>
+                <span className="min-w-0 flex-1 truncate font-semibold">{nombreDe(oferta)}</span>{" "}
                 <span className="tf-tnum hidden flex-none @min-[15rem]:inline">{dinero(oferta.importe_eur)}</span>
               </button>
             </li>

@@ -23,6 +23,7 @@ _FILA = {
     "captured_at": "2026-11-01T10:00:00",
     "snapshot_json": json.dumps({"importe": 100.0}),
     "changed_fields": "importe",
+    "admite_empresas": False,
 }
 
 

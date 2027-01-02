@@ -25,7 +25,7 @@ export function SegundoFactorCodigos({
   // El formulario que los pidió desaparece al llegar: sin esto el foco cae al
   // `body` y con teclado se pierde el sitio. Va a la acción siguiente.
   const copiar = React.useRef<HTMLButtonElement>(null);
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     copiar.current?.focus();
   }, []);
   return (

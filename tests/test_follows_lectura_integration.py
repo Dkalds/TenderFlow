@@ -64,11 +64,31 @@ def test_favoritos_iguales_desde_las_dos_tablas(quien: Seguidor, desde_las_dos: 
         sembrar_licitacion(id_externo, f"Expediente {id_externo}")
         repo.add_item(quien.user_id, id_externo, quien.organization_id, "private")
     repo.set_nota(quien.user_id, "LIC-A", "revisar solvencia")
+    # Un SDA consta adjudicado mientras se sigue entrando en él, y uno acabado, también.
+    for id_externo, dias in (("SDA-VIVO", 900), ("SDA-ACABADO", -1)):
+        sembrar_licitacion(
+            id_externo,
+            "SDA",
+            estado="ADJ",
+            fecha_limite=iso(-60),
+            fecha_fin=iso(dias)[:10],
+            sistema_contratacion="sda",
+        )
+        repo.add_item(quien.user_id, id_externo, quien.organization_id, "private")
+    # Retirado de la base: el favorito sigue.
+    repo.add_item(quien.user_id, "LIC-BORRADA", quien.organization_id, "private")
 
     filas = desde_las_dos(repo.list_items, quien.user_id, quien.organization_id)
 
     # La nota viaja: es la columna que `follows` no tiene.
     assert {f["id_externo"]: f["nota"] for f in filas}["LIC-A"] == "revisar solvencia"
+    assert {f["id_externo"]: f["admite_empresas"] for f in filas} == {
+        "LIC-A": False,
+        "LIC-B": False,
+        "SDA-VIVO": True,
+        "SDA-ACABADO": False,
+        "LIC-BORRADA": False,
+    }
 
 
 def test_empresas_iguales_desde_las_dos_tablas(quien: Seguidor, desde_las_dos: _Leer) -> None:

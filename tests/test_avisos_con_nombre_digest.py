@@ -57,6 +57,7 @@ def _emitir_cambio(
             despues=despues,
             changed=changed,
             seguidores=[{"organization_id": 1, "user_id": 5, "privado": False}],
+            admite_empresas=False,
         )
     assert emitido is append.called
     return append.call_args.args[3] if emitido else None
@@ -90,6 +91,22 @@ def test_una_duracion_que_no_teniamos_no_avisa_a_quien_sigue() -> None:
     assert _emitir_cambio(dict.fromkeys(changed), con_dato, changed) is None
     payload = _emitir_cambio(con_dato, {**con_dato, "duracion_valor": 24.0}, changed)
     assert payload is not None and payload["changed_fields"] == ["duracion_valor"]
+
+
+def test_un_plazo_que_aparece_solo_es_noticia_si_no_lo_trae_una_relectura_de_ted() -> None:
+    """Un aviso de TED no se edita: la fecha estaba, y el conector no la leía."""
+    con_plazo = {"fecha_limite": "2026-10-12"}
+    de_ted, de_placsp = (
+        {"id_externo": id_externo, "fecha_limite": None}
+        for id_externo in ("ted:850531-2026", "placsp:1:EXP-9")
+    )
+    assert _emitir_cambio(de_ted, con_plazo, ["fecha_limite"]) is None
+    assert _emitir_cambio(de_placsp, con_plazo, ["fecha_limite"]) is not None
+    # Con plazo ya leído, que cambie sí lo es.
+    assert (
+        _emitir_cambio({**de_ted, "fecha_limite": "2026-10-01"}, con_plazo, ["fecha_limite"])
+        is not None
+    )
 
 
 def test_una_anulacion_gana_el_titular_aunque_cambie_el_importe() -> None:

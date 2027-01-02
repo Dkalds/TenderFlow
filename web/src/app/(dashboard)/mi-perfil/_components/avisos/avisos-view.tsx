@@ -66,7 +66,7 @@ function Banda({
           <p className="text-tf-body text-rail-foreground mt-3 max-w-[66ch] text-pretty">
             {repaso.total === 0 ? (
               <>
-                En las dos últimas semanas no ha salido ninguna que sea para ti. Lo decide lo que has puesto en{" "}
+                Cuál es para ti lo decide lo que has puesto en{" "}
                 <Link href="/mi-perfil" className="font-semibold underline underline-offset-2">
                   Qué busco
                 </Link>

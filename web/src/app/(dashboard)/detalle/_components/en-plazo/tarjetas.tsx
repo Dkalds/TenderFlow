@@ -4,6 +4,8 @@ import { TituloLicitacion } from "@/components/titulo-licitacion";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn, formatCompactCurrency } from "@/lib/utils";
 import { SIN_DATO, type Fila } from "../../_lib/en-plazo/filtros";
+import { cuantas } from "../../_lib/en-plazo/orden";
+import { NOMBRE_COLUMNA } from "../../_lib/en-plazo/titular";
 import { Estado, Estrella, Plazo, Puntuacion, Valor, type Herramientas } from "./celdas";
 import { Nueva, type PropsFila } from "./fila";
 import { ResumenGrupo, VerMas, VerMasGrupos } from "./resumen-grupo";
@@ -120,6 +122,24 @@ function Tarjeta({
           )}
         </div>
         <Ganador fila={fila} {...util} />
+        {(
+          [
+            ["basados", lic.negocio_enlazado],
+            ["basados_organo", lic.negocio_del_organo],
+          ] as const
+        ).map(
+          ([columna, negocio]) =>
+            negocio && (
+              <p key={columna} className="text-tf-meta text-muted-foreground">
+                {NOMBRE_COLUMNA[columna]} en 12 meses:{" "}
+                <span className="tf-tnum whitespace-nowrap">
+                  {negocio.importe == null
+                    ? `${cuantas(negocio.contratos, "contrato", "contratos")} sin importe`
+                    : formatCompactCurrency(negocio.importe)}
+                </span>
+              </p>
+            ),
+        )}
       </div>
     </li>
   );

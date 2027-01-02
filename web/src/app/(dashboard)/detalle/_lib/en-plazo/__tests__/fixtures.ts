@@ -94,6 +94,8 @@ export const COMPLETA = licitacion({
   procedimiento: "1",
   tramitacion: "2",
   sistema_contratacion: "sda",
+  negocio_enlazado: { contratos: 2, importe: 340_000 },
+  negocio_del_organo: { contratos: 95, importe: 66_640_000 },
   n_lotes: 3,
   ofertas_esperadas: 2,
   peso_precio_pct: 60,

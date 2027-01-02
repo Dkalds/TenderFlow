@@ -9,7 +9,7 @@ import type { Schemas } from "@/lib/api-types";
 import type { Plazo } from "@/lib/plazo-licitaciones";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { licitacionesKeys, radarKeys } from "@/lib/query-keys";
-import { conOrganizacion, diaISO } from "@/lib/utils";
+import { conOrganizacion } from "@/lib/utils";
 import { aLicitaciones, delPlazo } from "../_lib/en-plazo/cerradas";
 import { aFila, type Columna, type Fila, type Licitacion } from "../_lib/en-plazo/filtros";
 import type { Casan } from "../_lib/en-plazo/repartos";
@@ -46,7 +46,7 @@ const ESPERA_MAXIMA = 2 ** 31 - 1;
 export function useCasan({ q, etiqueta }: { q: string; etiqueta: string }, plazo: Plazo) {
   const organizationId = useActiveOrganizationId();
   const consulta = conOrganizacion("", organizationId, {
-    ...(plazo === "abiertas" && { solo_abiertas: "true", cierre_desde: diaISO() }),
+    ...(plazo === "abiertas" && { en_plazo: "true" }),
     ...(q && { q }),
     ...(etiqueta && { etiqueta }),
   }).slice(1);
@@ -156,13 +156,17 @@ export function useEnPlazo({ q, etiqueta }: { q: string; etiqueta: string }, pla
       ]),
     [grupos, otrosGrupos],
   );
-  const { sin_score: sinScore, sin_pliegos: sinPliegos } = lista.data ?? {};
+  const { sin_score: sinScore, sin_pliegos: sinPliegos, sin_negocio: sinNegocio } = lista.data ?? {};
   const faltan = useMemo<Columna[]>(
     () =>
       plazo === "cerradas"
         ? []
-        : [...(sinScore ? (["score"] as const) : []), ...(sinPliegos ? (["pliegos", "certificaciones"] as const) : [])],
-    [plazo, sinScore, sinPliegos],
+        : [
+            ...(sinScore ? (["score"] as const) : []),
+            ...(sinPliegos ? (["pliegos", "certificaciones"] as const) : []),
+            ...(sinNegocio ? (["basados", "basados_organo"] as const) : []),
+          ],
+    [plazo, sinScore, sinPliegos, sinNegocio],
   );
   const ids = buscar ? texto.data : undefined;
   const casan = useMemo(() => (ids ? new Set(ids) : null), [ids]);

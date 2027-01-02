@@ -70,6 +70,8 @@ def ficha_pdf(user_id: int, pursuit_id: int, *, organization_id: int | None = No
     detalle = get_pursuit(user_id, pursuit_id, organization_id=organization_id)
     plazo = plazo_presentacion(detalle.tender_deadline, hoy=hoy_peninsular())
     cierre = plazo.fecha.isoformat() if plazo.fecha else "sin publicar"
+    if not plazo.fecha and detalle.admite_empresas:
+        cierre = "mientras dure el sistema dinámico"
     if plazo.hora:
         cierre += f" a las {plazo.hora} (hora peninsular)"
 

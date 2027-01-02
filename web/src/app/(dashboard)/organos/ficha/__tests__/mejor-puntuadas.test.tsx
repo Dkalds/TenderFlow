@@ -24,6 +24,18 @@ it("cada título abre su ficha y lleva su importe solo si se publicó", () => {
   expect(screen.getAllByText(/€$/)).toHaveLength(1);
 });
 
+it("dice en qué estado está cada una, con su importe si lo hay", () => {
+  const [sap, licencias] = ITEMS;
+  pintar({
+    items: [
+      { ...sap, importe: 12_500, estado_desc: "Adjudicada" },
+      { ...licencias, estado_desc: "Publicada" },
+    ],
+  });
+  expect(screen.getByText(/^12\.500\s€, Adjudicada$/)).toBeInTheDocument();
+  expect(screen.getByText("Publicada")).toBeInTheDocument();
+});
+
 it("sin corte no añade nota", () => {
   pintar({});
   expect(screen.queryByText(/Puntuadas entre/)).toBeNull();

@@ -5,7 +5,7 @@ import { CtaAcceso } from "./landing-cta";
 import { ANCHO } from "./landing-piel";
 
 const TITULO = "font-display text-4xl leading-none font-semibold tracking-[-0.03em] md:text-5xl";
-const TEXTO = "text-muted-foreground max-w-[60ch] text-base leading-relaxed text-pretty";
+const TEXTO = "text-muted-foreground max-w-[52ch] text-base leading-relaxed text-pretty";
 
 /**
  * Las tres decisiones del titular, cada una con la pantalla en la que se toma.
@@ -21,8 +21,8 @@ export function ComoFuncionaLanding() {
   return (
     <section id="como-funciona" className="border-divider bg-card scroll-mt-16 border-t">
       <div className={`${ANCHO} py-20 md:py-24`}>
-        <h2 className="max-w-[60ch] text-lg font-medium text-pretty">{CONTENIDO.pilaresTitulo}</h2>
-        <p className="text-muted-foreground mt-1 max-w-[66ch] text-sm leading-relaxed text-pretty">
+        <h2 className="max-w-[52ch] text-lg font-medium text-pretty">{CONTENIDO.pilaresTitulo}</h2>
+        <p className="text-muted-foreground mt-1 max-w-[52ch] text-sm leading-relaxed text-pretty">
           {CONTENIDO.capturaNota}
         </p>
 

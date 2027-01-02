@@ -21,7 +21,7 @@ from db.repositories.renovaciones import FilaRenovacion
 from services.cartera import ContratoCartera
 from services.competitive.renovaciones import proximas_renovaciones
 from services.relicitacion import TablaRelicitacion, cuando_prepararse, esta_vivo, estimar
-from shared.dates import a_fecha, plazo_presentacion
+from shared.dates import PlazoPresentacion, a_fecha, plazo_presentacion
 from shared.dto import (
     AgendaBanda,
     AgendaContador,
@@ -111,6 +111,17 @@ def _expediente_cerrado(estado: object, adjudicatarios: object) -> bool:
     seguirían pareciendo abiertos para siempre.
     """
     return str(estado or "") in ESTADOS_CERRADOS or bool(str(adjudicatarios or "").strip())
+
+
+def _plazo_del_expediente(row: Mapping[str, object], hoy: date) -> tuple[PlazoPresentacion, bool]:
+    """El plazo de presentación y si el expediente está cerrado (:func:`_expediente_cerrado`).
+
+    A un SDA vivo no lo cierran las empresas que ya entraron.
+    """
+    return plazo_presentacion(row.get("tender_deadline"), hoy=hoy), (
+        not row.get("admite_empresas")
+        and _expediente_cerrado(row.get("tender_estado"), row.get("adjudicatarios"))
+    )
 
 
 def _banda_de_pursuit(status: object, dias: int | None, *, cerrado: bool = False) -> AgendaBanda:
@@ -226,11 +237,11 @@ def _pursuit_item(
     contrato propio (:func:`_fecha_de_anticipada`). Con la oferta presentada
     manda la oferta.
     """
-    plazo = plazo_presentacion(row.get("tender_deadline"), hoy=hoy)
+    plazo, cerrado = _plazo_del_expediente(row, hoy)
     deadline = plazo.fecha
     dias = (deadline - hoy).days if deadline is not None else None
+    admite = bool(row.get("admite_empresas"))
     adjudicatarios = str(row.get("adjudicatarios") or "").strip() or None
-    cerrado = _expediente_cerrado(row.get("tender_estado"), adjudicatarios)
     fecha: dict[str, Any] = {
         "urgencia": "vencida" if plazo.vencido else _urgencia(dias),
         "banda": _banda_de_pursuit(row.get("status"), dias, cerrado=cerrado or plazo.vencido),
@@ -239,7 +250,7 @@ def _pursuit_item(
         "due_kind": "plazo",
         "dias_restantes": dias,
     }
-    if row.get("anticipada") and row.get("status") != "submitted":
+    if row.get("anticipada") and row.get("status") != "submitted" and not admite:
         fecha = _fecha_de_anticipada(row, hoy, tabla)
     return PipelineAgendaItem.model_validate(
         {
@@ -247,8 +258,9 @@ def _pursuit_item(
             **fecha,
             **_campos_pursuit(row),
             # Detrás de los campos comunes: ``_campos_pursuit`` deja
-            # ``adjudicatario`` a NULL, que es lo que vale para una tarea.
-            "adjudicatario": adjudicatarios,
+            # ``adjudicatario`` a NULL, que es lo que vale para una tarea. En un SDA
+            # vivo son las empresas ya admitidas: nadie lo ha ganado.
+            "adjudicatario": None if admite else adjudicatarios,
             "expediente_estado": row.get("tender_estado"),
             "expediente_cerrado": cerrado,
             "importe_publicado": row.get("importe_publicado"),

@@ -3,15 +3,16 @@ import Link from "next/link";
 import { ROTULO_DATO, SUPERFICIE_PANEL } from "@/components/console/panel";
 import { Th } from "@/components/ui/table";
 import type { OrganoCifras } from "@/hooks/use-organos";
+import { hrefAbiertas } from "@/lib/plazo-licitaciones";
 import { cn, formatCompactCurrency, formatNumber, formatPercent } from "@/lib/utils";
 
-import { formatDias, hrefAbiertas } from "./cifras";
+import { formatDias } from "./cifras";
 
 const ENLACE = "diana-tactil hover:text-primary underline-offset-4 hover:underline";
 
 const abiertas = (o: OrganoCifras) =>
   o.abiertas > 0 ? (
-    <Link href={hrefAbiertas(o.organo)} className={ENLACE}>
+    <Link href={hrefAbiertas({ q: o.organo })} className={ENLACE}>
       {formatNumber(o.abiertas)}
     </Link>
   ) : (

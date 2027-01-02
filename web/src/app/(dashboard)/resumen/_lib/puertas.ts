@@ -109,7 +109,8 @@ export function puertaLicitaciones(
   /** Desde cuándo se publicaron las del ámbito, si lo acota. */
   desdeDelAmbito: string | null,
 ): Puerta {
-  const todas = `/detalle?solo_abiertas=true&cierre_desde=${hoy}`;
+  // Sin `cierre_desde`, que dejaría fuera los sistemas dinámicos sin fecha de fin.
+  const todas = "/detalle?solo_abiertas=true";
   const nuevas = novedades?.count ?? 0;
   if (enPlazo === 0 || nuevas === 0 || !novedades?.desde) {
     return {

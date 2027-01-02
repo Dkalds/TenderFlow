@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 
 from api.app import app
 from api.auth import create_api_key
+from api.errors import ContrasenaActualErronea
 from api.routes.auth.comun import _csrf_for_session
 from db.database import connect
 from db.password_reset import change_password, consume_reset_token, create_reset_token_for_email
@@ -153,6 +154,8 @@ def test_la_contrasena_actual_equivocada_no_cambia_nada(client):
 
     assert respuesta.status_code == 400
     assert respuesta.json()["detail"] == "La contraseña actual no es correcta."
+    # Con él la pantalla sabe en qué campo decirlo; el 400 de la nueva lleva el genérico.
+    assert respuesta.json()["type"] == ContrasenaActualErronea.tipo
     enviar.assert_not_called()
     assert _entrar(client, sesion.email, PASSWORD) == 200
 
@@ -164,6 +167,7 @@ def test_la_nueva_pasa_por_la_politica_del_alta(client):
 
     assert respuesta.status_code == 400
     assert "contraseña" in respuesta.json()["detail"]
+    assert respuesta.json()["type"] != ContrasenaActualErronea.tipo
 
 
 def test_cinco_fallos_bloquean_aunque_la_sexta_sea_buena(client, monkeypatch):

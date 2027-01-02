@@ -112,7 +112,7 @@ def _comprobar(
     if not fila["submitted_at"]:
         if plazo.vencido:
             bloqueos.append("El plazo de presentación ha vencido.")
-        elif not plazo.hora:
+        elif not plazo.hora and not fila["admite_empresas"]:
             avisos.append("Confirma el vencimiento exacto en el anuncio.")
     if not fila["offer_price_eur"]:
         bloqueos.append("Falta el precio de la oferta.")
@@ -196,7 +196,8 @@ def _control(fila: PursuitRow, contraste: GoNoGoChecklist) -> ControlOferta:
     base = (
         lic,
         fila["lote_numero"],
-        fila["tender_deadline"],
+        # El de la fila cambia solo al pasar la primera fase de un SDA, sin que cambie la oferta.
+        PursuitRepository().plazo_publicado(org, pid),
         fila["tender_importe"],
         fila["presupuesto_sin_iva"],
         fila["decision_at"],

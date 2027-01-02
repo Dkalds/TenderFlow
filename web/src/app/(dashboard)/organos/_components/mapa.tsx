@@ -57,6 +57,8 @@ export function Mapa({
   });
   const medianaCount = mediana(puntos.map(({ count }) => count));
   const medianaImporte = mediana(puntos.map(({ importe }) => importe));
+  // Con las mismas cifras caen en el mismo sitio, y solo se ve y se pulsa el de encima.
+  const tapados = puntos.length - new Set(puntos.map(({ count, importe }) => `${count} ${importe}`)).size;
 
   return (
     <section aria-labelledby="mapa-organos" className="min-w-0">
@@ -91,8 +93,16 @@ export function Mapa({
               </li>
               {medianaCount != null && medianaImporte != null && (
                 <li>
-                  Líneas de puntos: la mediana de los que se ven, {formatNumber(Math.round(medianaCount))} licitaciones
-                  y {formatCompactCurrency(medianaImporte)}
+                  Líneas de puntos: la mediana de los que se ven, {formatNumber(Math.round(medianaCount))}{" "}
+                  {Math.round(medianaCount) === 1 ? "licitación" : "licitaciones"} y{" "}
+                  {formatCompactCurrency(medianaImporte)}
+                </li>
+              )}
+              {tapados > 0 && (
+                <li>
+                  {tapados === 1
+                    ? "1 órgano queda debajo de otro con las mismas cifras: se llega con Anterior y Siguiente"
+                    : `${formatNumber(tapados)} órganos quedan debajo de otros con las mismas cifras: se llega con Anterior y Siguiente`}
                 </li>
               )}
               {sinImporte > 0 && (

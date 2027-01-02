@@ -43,7 +43,17 @@ function CifraPlazo({ pursuit }: { pursuit: Pursuit }) {
     );
   }
   const plazo = plazoVisual(pursuit.tender_deadline);
-  if (!plazo) return <CifraBanda rotulo="para presentar" valor="Sin fecha" detalle="El anuncio no trae plazo." />;
+  if (!plazo) {
+    return pursuit.admite_empresas ? (
+      <CifraBanda
+        rotulo="para presentar"
+        valor="Abierto"
+        detalle="Se puede entrar mientras dure el sistema dinámico."
+      />
+    ) : (
+      <CifraBanda rotulo="para presentar" valor="Sin fecha" detalle="El anuncio no trae plazo." />
+    );
+  }
   const vencido = plazo.banda === "pasado";
   return (
     <CifraBanda

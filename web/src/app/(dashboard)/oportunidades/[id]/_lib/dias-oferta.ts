@@ -131,7 +131,8 @@ function loQueQueda(cierre: string | null | undefined, columnas: readonly Column
 }
 
 export function fraseDeOferta(
-  pursuit: Pick<Pursuit, "status" | "submitted_at" | "tender_deadline" | "adjudicacion">,
+  pursuit: Pick<Pursuit, "status" | "submitted_at" | "tender_deadline" | "adjudicacion"> &
+    Partial<Pick<Pursuit, "admite_empresas">>,
   kit: { listos: number; total: number; estado_ficha: string } | undefined,
   columnas: readonly Columna[],
   ahora: number = Date.now(),
@@ -149,7 +150,10 @@ export function fraseDeOferta(
       espera: false,
     };
   }
-  const queda = loQueQueda(pursuit.tender_deadline, columnas, ahora);
+  const queda =
+    pursuit.admite_empresas && !pursuit.tender_deadline
+      ? "Se puede entrar mientras dure el sistema."
+      : loQueQueda(pursuit.tender_deadline, columnas, ahora);
   if (!kit) return { primera: "Lo que hay que presentar.", segunda: queda, espera: true };
   if (kit.total === 0) {
     const primera = kit.estado_ficha === "extraida" ? "El pliego no da la lista." : "Falta leer el pliego.";

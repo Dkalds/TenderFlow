@@ -21,6 +21,7 @@ from db.sql_fragments import (
     FOLD_TABLE,
     PLAZO_EFECTIVO_SQL,
     PRESUPUESTO_DE_LA_BAJA_SQL,
+    admite_empresas_sql,
     dia_plazo_sql,
     empresa_key_sql,
     en_prorroga_sql,
@@ -50,9 +51,13 @@ _PRESUPUESTO_DEL_PURSUIT_SQL = (
 )
 _LOTE_DEL_PURSUIT_JOIN = (
     "LEFT JOIN lotes lo ON lo.licitacion_id = p.licitacion_id AND lo.numero = p.lote_numero "
+    # En un SDA vivo, la fecha que ya pasó era la de su primera fase: no hay plazo que cumplir.
+    f"CROSS JOIN LATERAL (SELECT CASE WHEN {admite_empresas_sql()} "
+    f"AND NOT {plazo_vivo_sql(PLAZO_EFECTIVO_SQL)} THEN NULL "
+    f"ELSE {PLAZO_EFECTIVO_SQL} END AS limite) plazo "
 )
-_INSTANTE_PLAZO_SQL = instante_plazo_sql(PLAZO_EFECTIVO_SQL)
-_DIA_PLAZO_SQL = dia_plazo_sql(PLAZO_EFECTIVO_SQL)
+_INSTANTE_PLAZO_SQL = instante_plazo_sql("plazo.limite")
+_DIA_PLAZO_SQL = dia_plazo_sql("plazo.limite")
 
 # El LEFT JOIN contra ``lotes`` va por la clave de negocio ``(licitacion_id,
 # numero)`` y no por un id guardado: hasta 2026-10 ``db/upsert.py::replace_lotes``
@@ -63,7 +68,8 @@ _DIA_PLAZO_SQL = dia_plazo_sql(PLAZO_EFECTIVO_SQL)
 _PURSUIT_SELECT = (
     "SELECT p.id, p.organization_id, p.licitacion_id, "
     "p.lote_numero, lo.id AS lote_id, lo.titulo AS lote_titulo, "
-    f"l.titulo AS tender_title, {PLAZO_EFECTIVO_SQL} AS tender_deadline, "
+    "l.titulo AS tender_title, plazo.limite AS tender_deadline, "
+    f"{admite_empresas_sql()} AS admite_empresas, "
     # F4.4: el órgano es lo que da la fecha prevista de adjudicación
     # (su lead-time mediano). Viene en la misma consulta porque el
     # tablero necesita el de todas las filas de la página a la vez.
@@ -157,7 +163,7 @@ _AGENDA_COLUMNAS = (
     "CASE WHEN p.lote_numero IS NULL THEN l.titulo "
     "     ELSE COALESCE(l.titulo, p.licitacion_id) || ' · Lote ' || p.lote_numero "
     "END AS titulo, "
-    f"{PLAZO_EFECTIVO_SQL} AS tender_deadline, {_PRESUPUESTO_DEL_PURSUIT_SQL} AS importe_eur, "
+    f"plazo.limite AS tender_deadline, {_PRESUPUESTO_DEL_PURSUIT_SQL} AS importe_eur, "
     # Un cero es que la fuente no lo dio, no un contrato gratis.
     f"NULLIF({_IMPORTE_DEL_PURSUIT_SQL}, 0) AS importe_publicado, "
     "l.organo_contratacion AS organo, l.ccaa, l.tecnologia, l.url, "
@@ -168,6 +174,7 @@ _AGENDA_COLUMNAS = (
     "l.estado AS tender_estado, "
     "(SELECT string_agg(DISTINCT a.nombre, ', ') FROM adjudicaciones a "
     " WHERE " + _ADJUDICACION_DEL_PURSUIT_SQL + ") AS adjudicatarios, "
+    f"{admite_empresas_sql()} AS admite_empresas, "
     "anticipado.origen IS NOT NULL AS anticipada, "
     "anticipado.fin AS contrato_fin, anticipado.origen AS contrato_fin_origen, "
     f"l.cpv, l.fecha_inicio, {DATOS_PRORROGA_SQL} "
@@ -189,6 +196,7 @@ _AGENDA_SELECT = _AGENDA_COLUMNAS + _AGENDA_FROM
 _HITO_COLUMNAS = (
     _AGENDA_COLUMNAS + ", p.lote_numero, p.organization_id, o.name AS organization_name, "
     "u.email AS responsible_email, l.fecha_publicacion, l.tipos_anuncio, "
+    f"{PLAZO_EFECTIVO_SQL} AS plazo_publicado, "
     "(SELECT MIN(a.fecha_adjudicacion) FROM adjudicaciones a "
     " WHERE " + _ADJUDICACION_DEL_PURSUIT_SQL + ") AS fecha_adjudicacion "
 )
@@ -239,6 +247,8 @@ class PursuitRow(TypedDict):
     lote_titulo: str | None
     tender_title: str
     tender_deadline: str | None
+    #: Es un SDA que sigue vivo: se entra aunque ``tender_deadline`` no diga cuándo.
+    admite_empresas: bool
     tender_organo: str | None
     tender_importe: float | None
     presupuesto_sin_iva: float | None
@@ -292,6 +302,8 @@ class AgendaPursuitRow(DatosProrroga):
     version: int
     tender_estado: str | None
     adjudicatarios: str | None
+    #: Es un SDA que sigue vivo: sus adjudicatarios son los admitidos hasta ahora.
+    admite_empresas: bool
     #: Se abrió con el contrato ya adjudicado y vivo (``_CONTRATO_ANTICIPADO_SQL``).
     #: ``contrato_fin`` es cuándo acaba ese contrato.
     anticipada: bool
@@ -306,11 +318,12 @@ class HitosPursuitRow(AgendaPursuitRow):
     lote_numero: str | None
     organization_name: str
     responsible_email: str | None
-    #: Las otras dos fechas desde las que el pliego cuenta plazos, con
-    #: ``tender_deadline``. ``tipos_anuncio`` dice si la primera es la del
-    #: anuncio de licitación.
+    #: Las tres fechas desde las que el pliego cuenta plazos. ``tipos_anuncio`` dice si
+    #: la primera es la del anuncio de licitación; ``plazo_publicado`` es el que trae el
+    #: anuncio, también cuando ya no obliga y ``tender_deadline`` no lo da.
     fecha_publicacion: str | None
     tipos_anuncio: str | None
+    plazo_publicado: str | None
     fecha_adjudicacion: str | None
 
 
@@ -861,7 +874,7 @@ class PursuitRepository:
             )
             params.append(etiqueta_id)
         if plazo_desde is not None or plazo_hasta is not None:
-            clauses.append(iso_guard(PLAZO_EFECTIVO_SQL))
+            clauses.append(iso_guard("plazo.limite"))
             pasado = f"COALESCE(({_INSTANTE_PLAZO_SQL}) <= CURRENT_TIMESTAMP, FALSE)"
             if plazo_desde is not None:
                 clauses.append(f"{_DIA_PLAZO_SQL} >= %s AND NOT {pasado}")
@@ -882,7 +895,7 @@ class PursuitRepository:
         if sin_importe:
             clauses.append(
                 f"p.offer_price_eur IS NULL AND ({_PRESUPUESTO_DEL_PURSUIT_SQL}) IS NULL "
-                f"AND (p.status = 'submitted' OR COALESCE({plazo_vivo_sql(PLAZO_EFECTIVO_SQL)}, TRUE))"
+                f"AND (p.status = 'submitted' OR COALESCE({plazo_vivo_sql('plazo.limite')}, TRUE))"
             )
         if excluir_estados:
             clauses.append("p.status NOT IN (" + ", ".join(["%s"] * len(excluir_estados)) + ")")
@@ -1239,7 +1252,7 @@ class PursuitRepository:
                 # Vienen en la misma consulta porque el valor ponderado se
                 # calcula sobre exactamente estas filas.
                 + _PRESUPUESTO_DEL_PURSUIT_SQL
-                + f" AS tender_importe, p.offer_price_eur, {PLAZO_EFECTIVO_SQL} AS tender_deadline, "
+                + " AS tender_importe, p.offer_price_eur, plazo.limite AS tender_deadline, "
                 # F4.2: los cortes del cuadro de mando (tasa de éxito por
                 # tecnología, órgano, procedimiento y tramo de importe) salen
                 # de esta misma consulta. El órgano viaja con su id del maestro:
@@ -1249,7 +1262,7 @@ class PursuitRepository:
                 "o.nombre_canonico AS tender_organo_canonico, "
                 "l.tecnologia AS tender_tecnologia, "
                 "l.procedimiento AS tender_procedimiento, "
-                "CASE WHEN p.outcome IN ('lost','won') THEN "
+                f"CASE WHEN p.outcome IN ('lost','won') AND NOT {admite_empresas_sql()} THEN "
                 "(SELECT string_agg(DISTINCT a.nombre, ', ' ORDER BY a.nombre) FROM adjudicaciones a "
                 "WHERE " + _ADJUDICACION_DEL_PURSUIT_SQL + ") END AS adjudicatarios, "
                 # Y lo que Dirección enlaza: las presentadas sin resultado y
@@ -1439,6 +1452,18 @@ class PursuitRepository:
             )
             return cur.fetchone() is not None
 
+    def plazo_publicado(self, organization_id: int, pursuit_id: int) -> str | None:
+        """El plazo del anuncio, también cuando ya no obliga y ``tender_deadline`` no lo da."""
+        with connect_read() as conn:
+            fila = conn.execute(
+                f"SELECT {PLAZO_EFECTIVO_SQL} FROM pursuits p "
+                "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
+                + _LOTE_DEL_PURSUIT_JOIN
+                + "WHERE p.organization_id = %s AND p.id = %s",
+                (organization_id, pursuit_id),
+            ).fetchone()
+        return fila[0] if fila else None
+
     def open_with_award_rows(self, *, limit: int = 500) -> list[OpenWithAwardRow]:
         """Pursuits abiertos con adjudicación publicada **y sin avisar todavía**.
 
@@ -1481,6 +1506,10 @@ class PursuitRepository:
                 # pediría cerrar lo que acaba de abrir.
                 "AND (p.status = 'submitted' "
                 "     OR NOT EXISTS (SELECT 1 " + _CONTRATO_ANTICIPADO_SQL + ")) "
+                # En un SDA vivo son las empresas que ya entraron, no el resultado de esta.
+                # shortcut: tampoco se avisa de la admisión propia; cruzar aquí los NIF de
+                # la organización si alguien lo pide.
+                "AND NOT " + admite_empresas_sql() + " "
                 "AND NOT EXISTS (SELECT 1 FROM domain_events e "
                 "                WHERE e.aggregate_type = 'pursuit' "
                 "                  AND e.aggregate_id = p.id::text "
@@ -1588,16 +1617,15 @@ class PursuitRepository:
                 "CASE WHEN p.lote_numero IS NULL THEN l.titulo "
                 "     ELSE COALESCE(l.titulo, p.licitacion_id) || ' · Lote ' || p.lote_numero "
                 "END AS titulo, "
-                f"{PLAZO_EFECTIVO_SQL} AS fecha_limite, l.fecha_fin, l.url "
+                "plazo.limite AS fecha_limite, l.fecha_fin, l.url "
                 "FROM pursuits p "
                 "JOIN organization_memberships m ON m.organization_id = p.organization_id "
                 "AND m.user_id = %s AND m.status = 'active' "
                 "JOIN organizations o ON o.id = p.organization_id "
                 "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
                 f"{_LOTE_DEL_PURSUIT_JOIN}"
+                # También sin ninguna fecha: el calendario no la repite como favorito.
                 "WHERE p.status NOT IN " + _ESTADOS_TERMINALES_SQL + " "
-                f"AND ({PLAZO_EFECTIVO_SQL} IS NOT NULL OR l.fecha_fin IS NOT NULL "
-                "     OR p.next_action_due IS NOT NULL) "
                 "ORDER BY p.id",
                 (user_id,),
             )
@@ -1695,7 +1723,7 @@ class PursuitRepository:
         with connect_read() as conn:
             cur = conn.execute(
                 "SELECT p.id, p.licitacion_id, l.titulo AS tender_title, "
-                f"l.organo_contratacion, l.cpv, {PLAZO_EFECTIVO_SQL} AS tender_deadline, "
+                "l.organo_contratacion, l.cpv, plazo.limite AS tender_deadline, "
                 "u.display_name AS responsable, p.status, p.decision, p.decision_reason, "
                 "p.offer_price_eur, p.outcome, p.awarded_amount_eur, p.outcome_reason, "
                 "p.next_action, p.next_action_due, p.identified_at, p.decision_at, "

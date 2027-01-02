@@ -138,7 +138,7 @@ export default async function FichaLicitacion({ params }: { params: Promise<Para
 
             <div className="min-w-0 px-2 pt-10 sm:px-0 lg:col-start-1 lg:row-start-1">
               {lic.descripcion && (
-                <p className="mb-12 max-w-[68ch] text-lg leading-relaxed text-pretty whitespace-pre-line">
+                <p className="mb-12 max-w-[52ch] text-lg leading-relaxed text-pretty whitespace-pre-line">
                   {lic.descripcion}
                 </p>
               )}

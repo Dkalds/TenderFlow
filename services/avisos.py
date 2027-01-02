@@ -41,6 +41,7 @@ SubtipoAviso = Literal[
     "importe_corregido",
     "adjudicado",
     "documento_nuevo",
+    "basado_nuevo",
     "cambio",
 ]
 
@@ -61,6 +62,7 @@ CATALOGO_AVISOS: Final[dict[str, str]] = {
     "importe_corregido": "Importe corregido",
     "adjudicado": "Expediente adjudicado",
     "documento_nuevo": "Documento nuevo",
+    "basado_nuevo": "Contrato basado nuevo",
     "cambio": "Cambio en el expediente",
 }
 
@@ -159,7 +161,13 @@ _CAMPOS_DE_RELLENO = frozenset(
 
 def rellena_un_hueco(campo: str, anterior: Mapping[str, object]) -> bool:
     """¿El campo solo pasa de vacío a tener dato? Es ingesta nuestra, no un cambio del órgano."""
-    return campo in _CAMPOS_DE_RELLENO and campo in anterior and anterior[campo] in (None, "")
+    if campo not in anterior or anterior[campo] not in (None, ""):
+        return False
+    # El plazo, solo en TED: un aviso suyo no se edita, así que la fecha ya estaba y no se leía.
+    # En las demás fuentes, que aparezca es el órgano abriendo el plazo.
+    return campo in _CAMPOS_DE_RELLENO or (
+        campo == "fecha_limite" and str(anterior.get("id_externo")).startswith("ted:")
+    )
 
 
 def clasificar_cambio(
@@ -186,6 +194,12 @@ def clasificar_cambio(
         if estado_nuevo == _ESTADO_ANULADO:
             return Aviso("anulado", "Expediente anulado", "Ya no se puede presentar oferta.")
         if estado_nuevo == _ESTADO_ADJUDICADO:
+            if actual.get("admite_empresas"):  # Un SDA vivo (`db.sql_fragments`): no acaba aquí.
+                return Aviso(
+                    "cambio",
+                    "Ya hay empresas admitidas",
+                    "Se puede entrar mientras dure el sistema dinámico.",
+                )
             return Aviso("adjudicado", "Expediente adjudicado")
 
     # Desierto: no tiene código de estado propio en PLACSP. Llega por el
@@ -255,6 +269,11 @@ def aviso_documento_nuevo(tipo_documento: str | None) -> Aviso:
         f"Documento nuevo: {nombre}" if nombre else "Documento nuevo en el expediente",
         "Publicado después del anuncio.",
     )
+
+
+def aviso_basado_nuevo(titulo: str) -> Aviso:
+    """Un contrato basado que su fuente enlaza con el marco o el SDA que se sigue."""
+    return Aviso("basado_nuevo", "Contrato basado nuevo", titulo)
 
 
 # ── Contratos de un segmento que vencen ──────────────────────────────────────
