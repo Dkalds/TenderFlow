@@ -473,4 +473,18 @@ describe("al cambiar de ámbito", () => {
     await nueva.soltar();
     await waitFor(() => expect(result.current.anterior).toBe(false));
   });
+
+  it("Licitaciones no junta las nuevas del ámbito de ahora con el total del de antes", async () => {
+    const { result, api, client } = montar({}, "?tecnologia=SAP");
+    await listo(result);
+
+    const nueva = retenida(cierres(400));
+    api[CIERRES] = nueva.promesa;
+    await act(async () => result.current.quitarFiltros());
+    await waitFor(() => expect(client.isFetching()).toBe(1));
+    expect(comoVan(result.current).Licitaciones).toBe("pendiente");
+
+    await nueva.soltar();
+    await waitFor(() => expect(result.current.puertas[3].puerta?.texto).toContain("de 400 en plazo"));
+  });
 });

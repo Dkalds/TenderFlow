@@ -190,9 +190,10 @@ export function useCosta() {
       {
         destino: "Licitaciones",
         href: "/detalle",
-        // Las nuevas son su cifra: se espera a saberlas, y solo si fallan dice el total.
+        // Las nuevas son su cifra: se espera a saberlas, con el total del mismo
+        // ámbito, y solo si fallan dice el total.
         puerta:
-          hidratado && mercado && !novedades.isPending
+          hidratado && mercado && !cierres.isPlaceholderData && !novedades.isPending
             ? puertaLicitaciones(mercado.kpis.en_plazo, hoy, novedades.data, rango.desde)
             : null,
         falla: cierres.isError,

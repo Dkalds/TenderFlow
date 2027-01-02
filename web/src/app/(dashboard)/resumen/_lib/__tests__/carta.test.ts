@@ -145,9 +145,12 @@ describe("los puntos", () => {
     expect(cuantos(juntas.puntos)).toEqual(
       DENSIDAD.map((n, dia) => Math.ceil((n - sinMarca.filter(({ dias }) => dias === dia).length) / solas.porPunto)),
     );
-    // Entre ellas, lo que pide el dedo; con los puntos, que no se monten.
+    // Con lo demás y entre ellas, lo que pide el dedo; con los puntos, que no se monten.
+    const conNombre = solas.marcas.flatMap((m) => [alrededor(m.x, m.y, 17), ...cajaDelNombre(m, MARCAS)]);
     const dedos = sueltas.map(({ x, y }) => alrededor(x, y, 12));
-    expect(dedos.filter((caja, i) => chocan(caja, dedos.slice(0, i)))).toEqual([]);
+    expect(dedos.filter((caja, i) => chocan(caja, [...pantalla.ocupado, ...conNombre, ...dedos.slice(0, i)]))).toEqual(
+      [],
+    );
     const figuras = sueltas.map(({ x, y }) => alrededor(x, y, 7));
     const puntos = [...juntas.puntos.values()].flatMap(enPares).map(([x, y]) => alrededor(x, y, 4));
     expect(puntos.filter((punto) => chocan(punto, figuras))).toEqual([]);
