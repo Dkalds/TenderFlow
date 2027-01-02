@@ -15,6 +15,7 @@ from db import registros_mantenimiento as registros
 from db.repositories.modelos_llm import Evaluacion, ModeloEvaluado
 from llm.budget import IAApagada, LLMBudgetExceeded
 from llm.providers import LLMAuthError
+from observability import alerts
 from scheduler.jobs import modelos_ia
 from services import bateria_modelos, modelos_llm
 from services.bateria_modelos import ModeloMudoError
@@ -36,6 +37,16 @@ class _Mundo:
         self.medidas: dict[str, float] = {}
         self.fallo: Callable[[str], None] = lambda _modelo: None
         self.probados: list[tuple[str, str]] = []
+        self.registros: dict[tuple[str, str], SimpleNamespace] = {}
+        self.correos: list[dict[str, Any]] = []
+        self.correo_sale = True
+
+    def entregar(self, **correo: Any) -> bool:
+        self.correos.append(correo)
+        return self.correo_sale
+
+    def registrar(self, tipo: str, periodo: str, *, ok: bool, datos: dict[str, Any]) -> None:
+        self.registros[tipo, periodo] = SimpleNamespace(ok=ok, datos=dict(datos))
 
     def evaluado(self, modelo: str, tarea: str = "etiquetado", **campos: Any) -> None:
         base: dict[str, Any] = {
@@ -66,6 +77,7 @@ class _Mundo:
             e.tarea,
             estado=e.estado,
             medida=e.medida,
+            motivo=e.motivo,
             titular_desde=previa.titular_desde if previa else None,
             referencia=previa.referencia if previa else None,
         )
@@ -99,6 +111,11 @@ def mundo(monkeypatch: pytest.MonkeyPatch) -> _Mundo:
     monkeypatch.setattr(modelos_ia, "leer_catalogo", lambda: set(m.catalogo))
     monkeypatch.setattr(modelos_ia, "provider_key_available", lambda _p: True)
     monkeypatch.setattr(modelos_ia, "_PAUSA_SEGUNDOS", 0)
+    monkeypatch.setattr(registros, "leer", lambda tipo, periodo: m.registros.get((tipo, periodo)))
+    monkeypatch.setattr(registros, "registrar", m.registrar)
+    monkeypatch.setattr(alerts, "_entregar_email", m.entregar)
+    monkeypatch.setattr(modelos_ia.settings, "ALERT_EMAIL_TO", "operador@example.com")
+    monkeypatch.setattr(modelos_ia.settings, "ALERT_MIN_LEVEL", "warn")
     monkeypatch.setattr(
         modelos_ia, "sondear", lambda modelo: "unserved" if modelo in m.retirados else m.sondeo
     )
@@ -376,6 +393,91 @@ def test_el_paso_sale_mal_solo_si_una_tarea_se_queda_sin_modelo(mundo: _Mundo) -
     mundo.filas.clear()
     mundo.medidas = {_A: 0.1, _B: 0.1, _C: 0.1}
     assert modelos_ia.main([]) == 1
+
+
+def _con_titular(mundo: _Mundo, *reservas: str, **reserva: Any) -> None:
+    """``_A`` hace las dos tareas, ya avisado, y detrás están ``reservas``."""
+    for tarea in ("etiquetado", "fichas"):
+        mundo.evaluado(_A, tarea, titular_desde=_AHORA, referencia=0.9)
+        for modelo in reservas:
+            mundo.evaluado(modelo, tarea, **reserva)
+    mundo.catalogo = [_A, *reservas]
+    assert modelos_ia.main([]) == 0
+    assert mundo.correos == []
+
+
+def test_si_cambia_el_modelo_de_una_tarea_llega_un_correo_y_si_no_ninguno(mundo: _Mundo) -> None:
+    _con_titular(mundo, _C, medida=0.92)
+    mundo.evaluado(_C, "fichas", medida=0.98)
+    modelos_ia.main([])
+    modelos_ia.main([])
+    (correo,) = mundo.correos
+    assert correo["recipient"] == "operador@example.com"
+    assert "fichas de los pliegos" in correo["subject"]
+    assert "etiquetado" not in correo["subject"]
+    assert f"antes, {_A} (apto, nota del 90%); ahora, {_C} (apto, nota del 98%)" in correo["texto"]
+
+
+def test_un_relevo_en_la_primera_pasada_de_todas_tambien_se_avisa(mundo: _Mundo) -> None:
+    mundo.evaluado(_A, titular_desde=_AHORA)
+    mundo.evaluado(_C)
+    mundo.retirados = {_A}
+    modelos_ia.main([])
+    assert mundo.correos and f"antes, {_A} (" in mundo.correos[0]["texto"]
+
+
+def test_si_el_correo_no_sale_se_vuelve_a_intentar_en_la_pasada_siguiente(mundo: _Mundo) -> None:
+    _con_titular(mundo, _C)
+    mundo.retirados = {_A}
+    mundo.correo_sale = False
+    modelos_ia.main([])
+    intentos = len(mundo.correos)
+    assert intentos
+    mundo.correo_sale = True
+    modelos_ia.main([])
+    modelos_ia.main([])
+    assert len(mundo.correos) == intentos + 1
+    assert f"antes, {_A} (NVIDIA ya no lo sirve); ahora, {_C} (" in mundo.correos[-1]["texto"]
+
+
+def test_un_relevo_de_una_pasada_que_se_rompe_se_avisa_en_la_siguiente(
+    mundo: _Mundo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _con_titular(mundo, _C)
+    mundo.retirados = {_A}
+
+    def _rota() -> None:
+        raise RuntimeError("la base se cayó")
+
+    with monkeypatch.context() as m:
+        m.setattr(modelos_ia, "leer_catalogo", _rota)
+        with pytest.raises(RuntimeError):
+            modelos_ia.main([])
+    assert mundo.correos == [] and mundo.titular() == _C
+    modelos_ia.main([])
+    assert len(mundo.correos) == 1
+
+
+def test_sin_ningun_modelo_aprobado_el_correo_no_dice_que_haya_otro(mundo: _Mundo) -> None:
+    """``_A`` es también el configurado: retirado, el trabajo pasa a otro que nadie examinó."""
+    _con_titular(mundo)
+    mundo.retirados = {_A}
+    assert modelos_ia.main([]) == 1
+    (correo,) = mundo.correos
+    assert "ahora, ninguno aprueba" in correo["texto"]
+
+
+@pytest.mark.parametrize("avisado", [_A, _B])
+def test_quien_suspende_deja_la_tarea_a_su_reserva_y_ese_es_el_que_se_nombra(
+    mundo: _Mundo, avisado: str
+) -> None:
+    """Lo mismo que usan los trabajos mientras no hay titular nuevo."""
+    mundo.evaluado(_A, estado="descartado", titular_desde=_AHORA)
+    mundo.evaluado(_B)
+    assert modelos_ia._en_uso() == {"etiquetado": _B, "fichas": None}
+    modelos_ia._guardar_avisado({"etiquetado": avisado, "fichas": None})
+    modelos_ia._avisar_de_cambios()
+    assert len(mundo.correos) == (avisado != _B)
 
 
 @pytest.mark.parametrize(("acierto", "entra"), [(0.7, False), (0.9, True), (0.95, True)])

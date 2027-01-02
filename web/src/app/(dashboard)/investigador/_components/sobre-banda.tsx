@@ -11,7 +11,7 @@ import { cn, formatNumber } from "@/lib/utils";
  * El aire a los lados, igual en la caja, la banda y el papel. A la derecha, con el asistente abierto
  * en pantalla ancha, el hueco que le deja la página (`--hueco`).
  */
-export const LADOS = "px-4 md:px-7 xl:pr-[var(--hueco,1.75rem)]";
+export const LADOS = "px-4 md:px-6 xl:pr-[var(--hueco,1.5rem)]";
 /** El panel del asistente mide 32rem (`sm:max-w-lg`), con su margen. */
 export const HUECO_ASISTENTE = "xl:[--hueco:34rem]";
 

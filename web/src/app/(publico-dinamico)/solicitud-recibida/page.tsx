@@ -71,7 +71,7 @@ export default async function SolicitudRecibida({ searchParams }: { searchParams
       {/* Que no se envió va dicho aparte: el titular del fallo dice la causa, no la consecuencia. */}
       <h1 className={cn(TITULO_PAGINA, "max-w-[20ch]")}>{fallo ? fallo.titulo : "Solicitud recibida"}</h1>
       {fallo && <p className="text-destructive mt-4 text-base font-medium">Solicitud no enviada</p>}
-      <p className="text-muted-foreground mt-5 max-w-[58ch] text-lg leading-relaxed text-pretty">
+      <p className="text-muted-foreground mt-5 max-w-[52ch] text-lg leading-relaxed text-pretty">
         {fallo
           ? fallo.texto
           : "Si la pediste con un correo de empresa, lo normal es que en breve te llegue a ese buzón el enlace para crear tu cuenta. Con un correo personal la revisa una persona, y tarda más."}

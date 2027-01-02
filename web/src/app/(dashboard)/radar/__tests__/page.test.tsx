@@ -1,5 +1,5 @@
 import * as React from "react";
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act, within } from "@testing-library/react";
 import { withNuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import type { RadarTender, ScoringSignals } from "@/hooks/use-radar";
@@ -223,6 +223,11 @@ function conAnchoDePantalla(ancho: number) {
     return { ...matchMediaOriginal(query), matches: umbral <= ancho };
   }) as typeof window.matchMedia;
 }
+
+// Entra por `next/dynamic`: su import en frío, fuera del plazo de cada test.
+beforeAll(async () => {
+  await import("../_components/restaurar-descartadas");
+}, 120_000);
 
 beforeEach(() => {
   rol.activo = "member";
@@ -593,7 +598,7 @@ describe("RadarPage", () => {
     expect(screen.getAllByText("Mantenimiento SAP").length).toBeGreaterThan(0);
   });
 
-  it("lo descartado sigue en su segmento, y restaurar todo pide confirmación", () => {
+  it("lo descartado sigue en su segmento, y restaurar todo pide confirmación", async () => {
     renderRadar();
     pulsar("Descartar Mantenimiento SAP");
     // «Restaurar» vive en su bandeja: fuera de ella no se ofrece.
@@ -602,7 +607,7 @@ describe("RadarPage", () => {
     expect(screen.getAllByText("Mantenimiento SAP").length).toBeGreaterThan(0);
 
     pulsar(/Restaurar 1 descartada/);
-    const dialogo = screen.getByRole("dialog", { name: "Restaurar la descartada" });
+    const dialogo = await screen.findByRole("dialog", { name: "Restaurar la descartada" });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Restaurar" }));
     // La escritura espera a que se cierre el aviso con «Deshacer».
     expect(restoreMutate).not.toHaveBeenCalled();

@@ -603,6 +603,36 @@ test.describe("Tableta vertical (768×1024)", () => {
     await expect(page.getByRole("dialog")).toBeVisible();
   });
 
+  test("mientras llegan la hoja y el diálogo del Radar, la lista sigue a la vista", async ({ page }) => {
+    // Sin descarga retenida no se ve: un `dynamic` sin frontera propia cambia la pantalla por su esqueleto.
+    let soltar = () => {};
+    const suelto = new Promise<void>((resolver) => (soltar = resolver));
+    const retenidos: string[] = [];
+    await page.route("**/_next/static/**/*.js", async (ruta) => {
+      const respuesta = await ruta.fetch();
+      const pieza = (await respuesta.text()).match(/Ficha de la señal|Restaurar las descartadas/)?.[0];
+      if (pieza) {
+        retenidos.push(pieza);
+        await suelto;
+      }
+      await ruta.fulfill({ response: respuesta });
+    });
+    await page.goto("/radar");
+    await expect.poll(() => retenidos, { timeout: 20_000 }).toEqual(["Ficha de la señal"]);
+    const fila = page.locator("[data-active]").filter({ hasText: SEED_LICITACION.tituloRadar }).first();
+    await expect(fila).toBeVisible();
+
+    const descartadas = page.getByRole("button", { name: /^Descartadas\b/ });
+    await descartadas.press("Enter");
+    await expect.poll(() => retenidos).toHaveLength(2);
+    await expect(descartadas).toBeFocused();
+
+    soltar();
+    await page.getByRole("button", { name: /^Bandeja\b/ }).click();
+    await fila.getByRole("button", { name: /^Ver ficha de / }).click();
+    await expect(page.getByRole("dialog", { name: "Ficha de la señal" })).toBeVisible();
+  });
+
   for (const [plazo, ordena] of [
     ["abiertas", "Score"],
     ["cerradas", "Cierre"],

@@ -38,6 +38,8 @@ export function CabeceraOrdenable<K extends string>({
           CABECERA_COLUMNA,
           // Un `<button>` centra su texto: partido en dos líneas, se despegaría de su columna.
           "group hover:text-foreground inline-flex items-center gap-1 [text-align:inherit] transition-colors",
+          // La flecha, por dentro: por fuera empujaba el rótulo y no quedaba sobre sus cifras.
+          numeric && "flex-row-reverse",
           activa && "text-foreground",
         )}
       >

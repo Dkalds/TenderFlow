@@ -236,7 +236,7 @@ export const CONTENIDO: ContenidoLanding = {
   responsablePrefijo: "Responsable del sitio:",
 
   formEmail: "Email de trabajo",
-  formEmpresa: "Empresa",
+  formEmpresa: "Empresa (opcional)",
   formMensaje: "¿Qué quieres mirar? (opcional)",
   formConsentimiento: "Acepto que Outvey guarde estos datos para responder a esta solicitud de acceso, según el",
   formAvisoLegal: "aviso legal",

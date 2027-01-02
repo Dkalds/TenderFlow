@@ -79,13 +79,13 @@ export function PaginaEvidencia({
               <section key={seccion.titulo} id={slugificar(seccion.titulo)} className="scroll-mt-20 py-12 md:py-16">
                 <h2 className={cn(TITULO_SECCION, "max-w-[28ch]")}>{seccion.titulo}</h2>
                 {seccion.texto.map((parrafo) => (
-                  <p key={parrafo} className="mt-5 max-w-[66ch] text-base leading-relaxed text-pretty md:text-lg">
+                  <p key={parrafo} className="mt-5 max-w-[52ch] text-base leading-relaxed text-pretty md:text-lg">
                     {parrafo}
                   </p>
                 ))}
                 {seccion.figura && <div className="mt-10">{seccion.figura}</div>}
                 {seccion.puntos ? (
-                  <ul className="divide-divider-subtle mt-8 max-w-[72ch] divide-y">
+                  <ul className="divide-divider-subtle mt-8 max-w-[52ch] divide-y">
                     {seccion.puntos.map((punto) => (
                       <li key={punto} className="text-muted-foreground py-3 text-base leading-relaxed">
                         {punto}

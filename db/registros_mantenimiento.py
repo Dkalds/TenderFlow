@@ -50,6 +50,9 @@ CALIDAD_FICHAS: Final = "calidad_fichas"
 CHEQUEO: Final = "chequeo"
 #: Bytes de la base y de sus tablas mayores; el periodo es el día.
 TAMANO_BASE: Final = "tamano_base"
+#: El modelo de cada tarea en el último correo de ``scheduler/jobs/modelos_ia.py``, o
+#: ``None`` si ninguno aprobaba. Solo se guarda el último (:data:`ULTIMA`).
+MODELOS_AVISADOS: Final = "modelos_avisados"
 
 #: Edad máxima del último simulacro bueno: el mensual más dos semanas de margen.
 SIMULACRO_MAX_DIAS: Final = 45

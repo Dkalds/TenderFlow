@@ -3,11 +3,14 @@
 import * as React from "react";
 import dynamic from "next/dynamic";
 import { PanelEmpty } from "@/components/console/panel";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import type { AccionAplazar, RadarTender } from "@/hooks/use-radar";
 import type { ModoInspector } from "../_hooks/use-media-query";
-import { filaActiva } from "../_hooks/use-radar-teclado";
 import type { Descarte } from "./radar-descarte-motivo";
+
+// `ssr: false` le da su propia frontera: sin ella, mientras llega, el Radar entero se cambia por su esqueleto.
+const RadarInspectorHoja = dynamic(() => import("./radar-inspector-hoja").then((m) => m.RadarInspectorHoja), {
+  ssr: false,
+});
 
 const RadarInspector = dynamic(() => import("./radar-inspector").then((m) => m.RadarInspector), {
   loading: () => (
@@ -90,23 +93,11 @@ export function RadarInspectorPanel({
           ))}
       </aside>
 
-      <Sheet open={modo === "sheet" && abierta && tender != null} onOpenChange={onAbiertaChange}>
-        <SheetContent
-          side="right"
-          data-slot="radar-inspector"
-          // Descartar desde aquí se lleva la fila que la abrió y deja la siguiente.
-          sinOrigen={filaActiva}
-          // `p-0` porque el inspector trae su propio ritmo de márgenes, y
-          // `[&>button]:hidden` esconde la X que el Sheet pone en `right-4
-          // top-4`: ahí ya está el score de la señal, y el inspector tiene su
-          // propio cierre rotulado en español.
-          className="flex w-[min(28rem,92vw)] flex-col gap-0 p-0 sm:max-w-none [&>button]:hidden"
-          aria-describedby={undefined}
-        >
-          <SheetTitle className="sr-only">Ficha de la señal</SheetTitle>
+      {modo === "sheet" && (
+        <RadarInspectorHoja abierta={abierta && tender != null} onAbiertaChange={onAbiertaChange}>
           {contenido}
-        </SheetContent>
-      </Sheet>
+        </RadarInspectorHoja>
+      )}
     </>
   );
 }

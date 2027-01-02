@@ -6,6 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
+import { mensajePorEstado } from "@/lib/api-client";
 import { setJSON } from "@/lib/storage";
 import { irA } from "@/test/navegacion-superficial";
 import { conProveedores } from "@/test/proveedores";
@@ -259,8 +260,10 @@ describe("mientras no hay datos", () => {
   it("un fallo no se lee como un mercado vacío, y se puede reintentar", async () => {
     const api = abrir("/mercado", [500, {}]);
     expect(await titular("El mercado no se ha podido cargar.")).toBeInTheDocument();
+    // La causa, con las palabras del resto de la consola: un 500 no es lo mismo que estar sin conexión.
+    expect(screen.getByRole("alert")).toHaveTextContent(mensajePorEstado(500));
     api.respuestas[RUTA] = [200, MERCADO];
-    fireEvent.click(screen.getByRole("button", { name: "Volver a intentarlo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
     await titular(/^6\.678/);
   });

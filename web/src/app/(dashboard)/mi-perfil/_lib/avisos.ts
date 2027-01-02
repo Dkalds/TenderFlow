@@ -21,7 +21,9 @@ export const DIA_Y_MES = { day: "numeric", month: "long" } as const;
 
 // ── La frase ────────────────────────────────────────────────────────────────
 
-export function fraseDeAvisos({ al_momento, en_resumen, solo_en_la_app, correos }: Repaso) {
+export function fraseDeAvisos({ total, al_momento, en_resumen, solo_en_la_app, correos }: Repaso) {
+  // «Nada al momento» se leería como «lo tienes apagado», y es que no ha salido ninguna.
+  if (total === 0) return { primera: "Ninguna nueva para ti", segunda: "en dos semanas." };
   const primera =
     al_momento === 0
       ? "Nada al momento."

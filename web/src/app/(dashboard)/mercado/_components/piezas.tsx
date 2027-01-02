@@ -30,9 +30,12 @@ export interface PropsVista {
   onTerritorio: (ccaa: string | null) => void;
 }
 
-/** En estrecho la versal no cabe: el rótulo va en minúscula y solo la columna que ordena lleva flecha. */
+/**
+ * En estrecho la versal no cabe: el rótulo va en minúscula y solo la columna que ordena lleva flecha, que cae
+ * debajo. `flex-row`, porque al revés (`CabeceraOrdenable`) `justify-end` la dejaría en el borde contrario.
+ */
 export const CABECERA_ESTRECHA =
-  "@max-3xl:[&_button]:min-h-11 @max-3xl:[&_button]:flex-wrap @max-3xl:[&_button]:content-center @max-3xl:[&_button]:justify-end @max-3xl:[&_button]:tracking-normal @max-3xl:[&_button]:normal-case @max-3xl:aria-[sort=none]:[&_svg]:hidden";
+  "@max-3xl:[&_button]:min-h-11 @max-3xl:[&_button]:flex-row @max-3xl:[&_button]:flex-wrap @max-3xl:[&_button]:content-center @max-3xl:[&_button]:justify-end @max-3xl:[&_button]:tracking-normal @max-3xl:[&_button]:normal-case @max-3xl:aria-[sort=none]:[&_svg]:hidden";
 
 /** La frase que abre la vista. Cambia al elegir tecnología sin mover el foco: se anuncia. */
 export function Frase({ titular: { primera, segunda, detalle } }: { titular: Titular }) {

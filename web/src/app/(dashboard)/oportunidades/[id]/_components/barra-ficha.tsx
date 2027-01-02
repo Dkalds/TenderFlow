@@ -144,11 +144,13 @@ export function BarraFicha({ onConversacion }: { onConversacion: () => void }) {
           type="button"
           variant="ghost"
           className="text-foreground h-11 gap-1.5 px-3 md:h-9"
-          aria-label={mensajes > 0 ? `Conversación, ${cuantos(mensajes, "mensaje", "mensajes")}` : "Conversación"}
+          // Sin coma: se ve «Conversación 2», y quien maneja la página por voz dice lo que ve.
+          aria-label={mensajes > 0 ? `Conversación ${cuantos(mensajes, "mensaje", "mensajes")}` : "Conversación"}
           onClick={onConversacion}
         >
           <MessageSquare aria-hidden="true" />
-          <span className="hidden xl:inline">Conversación</span>
+          {/* El espacio separa el texto, no la caja (eso es `gap`): sin él se lee «Conversación2». */}
+          <span className="hidden xl:inline">Conversación</span>{" "}
           {mensajes > 0 ? <span className="tf-tnum">{mensajes}</span> : null}
         </Button>
         <Button

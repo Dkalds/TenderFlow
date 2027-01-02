@@ -161,7 +161,8 @@ export function MaestroList({
                     className={cn(
                       CABECERA_COLUMNA,
                       "group hover:text-foreground inline-flex h-5 items-center gap-1 whitespace-nowrap transition-colors",
-                      columna.right && "w-full justify-end",
+                      // La flecha, por dentro: por fuera empujaba el rótulo y no quedaba sobre sus cifras.
+                      columna.right && "w-full flex-row-reverse",
                       on && "text-foreground",
                       columna.clase,
                     )}

@@ -35,7 +35,7 @@ export default function PublicoNotFound() {
       </p>
       <div>
         <h1 className={TITULO_PAGINA}>Esta página no existe</h1>
-        <p className="text-muted-foreground mt-5 max-w-[58ch] text-base leading-relaxed text-pretty">
+        <p className="text-muted-foreground mt-5 max-w-[52ch] text-base leading-relaxed text-pretty">
           Puede que el anuncio ya no esté publicado, o que la dirección esté mal escrita. Los anuncios públicos se
           pueden recorrer enteros desde los índices por comunidad autónoma y por código CPV.
         </p>

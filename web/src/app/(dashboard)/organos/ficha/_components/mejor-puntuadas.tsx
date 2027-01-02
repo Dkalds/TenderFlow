@@ -59,9 +59,10 @@ export function MejorPuntuadas({
                     <TituloLicitacion titulo={titulo} />
                   </EnlaceFicha>
                 </Pista>
-                {s.importe != null && (
-                  <span className="tf-tnum text-muted-foreground block">{formatCurrency(s.importe)}</span>
-                )}
+                {/* La nota no dice si todavía se puede ir: una adjudicada puntúa igual que una en plazo. */}
+                <span className="tf-tnum text-muted-foreground block empty:hidden">
+                  {[s.importe != null && formatCurrency(s.importe), s.estado_desc].filter(Boolean).join(", ")}
+                </span>
               </div>
             </li>
           );

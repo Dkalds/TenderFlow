@@ -38,7 +38,7 @@ const vista = (ganadas: (typeof RENFE)[], anio = 2026) => (
 );
 /** Lo que mide el estrato de ese cliente, en píxeles de escritorio. */
 const estrato = (cliente: string) =>
-  Number(/([\d.]+)px\)/.exec(screen.getByText(new RegExp(`^${cliente},`)).closest("li")!.style.height)![1]);
+  Number(/([\d.]+)px\)/.exec(screen.getByText(new RegExp(`^${cliente} [\\d.]+\\s€,`)).closest("li")!.style.height)![1]);
 
 let cuadros: FrameRequestCallback[];
 const pasar = (ahora: number) => act(async () => cuadros.splice(0).forEach((cuadro) => cuadro(ahora)));

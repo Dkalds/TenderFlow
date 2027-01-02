@@ -1,9 +1,11 @@
+import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiResponde } from "@/test/respuesta-api";
 
 const entrantes = vi.hoisted(() => ({ actual: new Headers() }));
 vi.mock("next/headers", () => ({ headers: async () => entrantes.actual }));
 
+import DossierNoDisponible from "../not-found";
 import DossierCompartidoPage from "../page";
 
 const DOSSIER = {
@@ -48,4 +50,11 @@ describe("petición del dossier a la API", () => {
 
     expect(fetchMock.mock.calls[0][1]?.headers).toEqual({ Accept: "application/json" });
   });
+});
+
+it("un enlace caducado dice qué hacer, sin hablar de anuncios ni de códigos CPV", () => {
+  render(<DossierNoDisponible />);
+  expect(screen.getByRole("heading", { level: 1, name: "Este enlace ya no sirve" })).toBeInTheDocument();
+  expect(screen.getByText(/Pide uno nuevo a quien te lo envió/)).toBeInTheDocument();
+  expect(screen.getAllByRole("link").map((enlace) => enlace.getAttribute("href"))).toEqual(["/"]);
 });
