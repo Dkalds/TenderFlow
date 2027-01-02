@@ -103,13 +103,23 @@ tope es exigible en tiempo de ejecución:
 
 | Variable | Valor por defecto | Qué acota |
 |---|---|---|
-| `LLM_BUDGET_USD_DAILY` | 5,00 | Gasto diario de toda la plataforma |
-| `LLM_BUDGET_USD_MONTHLY` | 50,00 | Gasto mensual de toda la plataforma |
+| `LLM_BUDGET_USD_DAILY` | 100,00 | Gasto diario de toda la plataforma |
+| `LLM_BUDGET_USD_MONTHLY` | 1000,00 | Gasto mensual de toda la plataforma |
 | `LLM_BUDGET_USD_DAILY_PER_USER` | 1,00 | Gasto diario por usuario |
-| `LLM_BUDGET_USD_DAILY_PER_ORG` | ver `.env.example` | Gasto diario por organización (C2.9) |
+| `LLM_BUDGET_USD_DAILY_PER_ORG` | 100,00 | Gasto diario por organización (C2.9) |
 | `LLM_BUDGET_MODE` | `enforce` | `monitor` cuenta y avisa; `enforce`, además, devuelve 429 |
 
-Un tope a 0 no apaga la IA: la deja sin tope.
+Un tope a 0 no apaga la IA: la deja sin tope. Con el del mes a 0, eso sí, se paran las fichas
+de más y la relectura, que solo corren si hay un tope con el que comparar.
+
+**Decisión del propietario (2027-01-02):** topes que no se prevea alcanzar, mientras el
+modelo sea de NVIDIA y no facture. Antes eran 5 al día y 50 al mes, y como los trabajos
+paran a la mitad, ese día el examen de modelos no probó ninguno y `pliegos.yml` dejó 20
+relecturas sin hacer. El peor día previsto son de 15 a 20 USD nocionales: `pliegos.yml` dos
+veces, el examen entero, el Radar y el clasificador, con las cotas de abajo; el etiquetado y
+el asistente están sin medir. **Hay que bajarlos antes de poner una clave de OpenAI o de
+Anthropic**: entonces serían dinero, hasta 1000 USD al mes. El 2027-01-02 no había ninguna
+en Render ni en `pliegos.yml`.
 
 ```bash
 make status   # imprime el presupuesto LLM configurado
@@ -164,11 +174,9 @@ Medido el 2026-10-26 (MCP de solo lectura): del 2026-09-26 al 2026-10-19 saliero
 25 fichas por noche, casi siempre el lote entero; del 20 al 26 de octubre, entre 1
 y 17. Las 25 de siempre son ≤ 750 fichas al mes y, con la cota de arriba,
 **≤ 16 USD nocionales al mes** (750 × 0,021); el extra va aparte, más abajo. Con el modelo anterior, retirado por
-NVIDIA el 2026-12-20, la cota era de 56 USD y superaba los 50 de
-`LLM_BUDGET_USD_MONTHLY`. NVIDIA no factura el free tier, así que el
-**facturado es 0 mientras se use ese modelo**; el nocional cuenta igual contra
-`LLM_BUDGET_USD_MONTHLY` (50 USD, compartido con `/ask` y el resto), y en modo `enforce`
-un lote grande puede dejar sin presupuesto al asistente ese mes.
+NVIDIA el 2026-12-20, la cota era de 56 USD. NVIDIA no factura el free tier, así que el
+**facturado es 0 mientras se use un modelo suyo**; el nocional cuenta igual contra
+`LLM_BUDGET_USD_MONTHLY`, compartido con `/ask` y el resto.
 
 Desde el 2026-12-30 el modelo lo elige el examen semanal
 ([ADR-044](adr/ADR-044-modelos-de-ia-que-se-relevan-solos.md)), así que el precio puede
@@ -185,8 +193,8 @@ mucho lo mismo que la pasada general: ≤ 0,011 USD más por ficha al precio de 
 `PLIEGO_RELECTURA_BATCH` (20) fichas «a revisar» o fallidas en
 `PLIEGO_RELECTURA_MAX_SECONDS` (1800 s): las 214 en plazo del 2026-12-30 (166 «a revisar» y
 48 fallidas) son ≤ 7 USD nocionales por pasada. Con los dos lotes llenos todo el mes la cota
-sería de 43 USD (45 × 30 × 0,032), pero la relectura para cuando el mes lleva gastada la
-mitad de `LLM_BUDGET_USD_MONTHLY` (25 USD), y no arranca sin un segundo lector examinado. El
+sería de 43 USD (45 × 30 × 0,032). La relectura para cuando el mes lleva gastada la
+mitad de `LLM_BUDGET_USD_MONTHLY`, y no arranca sin un segundo lector examinado. El
 log `fact_sheet_segundo_lector` dice cuántas fichas lo necesitan; sin medir aún.
 
 **Medido el 2026-12-31** en los logs de ocho pasadas del 22 al 29 de diciembre (181 fichas,
@@ -203,13 +211,12 @@ según lo que tarde el modelo esa noche), frente a 25. Sin probar aún en produc
 |---|---|---|---|
 | Fichas por noche | 17-25 | hasta 100 | 31 |
 | USD nocionales por noche | 0,23 | 1,17 | 0,36 |
-| USD nocionales en 30 noches | 7 | 28 | 11 |
+| USD nocionales en 30 noches | 7 | 35 | 11 |
 
-Las 30 noches llenas son 28 y no 35 porque el extra y la relectura paran cuando el mes lleva
-gastada la mitad de `LLM_BUDGET_USD_MONTHLY` (25 USD, a las 22 noches); las 25 de siempre
-siguen, como se decidió el 2026-10-30. Paran también con la mitad de `LLM_BUDGET_USD_DAILY`
-(2,50 USD), para no dejar ese día sin asistente: con el segundo lector a la cota de arriba
-(0,032 por ficha), una noche se queda en unas 78 fichas. **Solo se activan si consta el gasto
+El extra y la relectura paran con la mitad de `LLM_BUDGET_USD_DAILY` o de
+`LLM_BUDGET_USD_MONTHLY` gastada, para no dejar sin asistente; las 25 de siempre siguen, como
+se decidió el 2026-10-30. Con los topes del 2027-01-02 no llegan ahí ni a la cota de arriba
+(0,032 por ficha): 3,84 USD una noche de 120 y 115 en 30. **Solo se activan si consta el gasto
 del mes** (§5). Hasta enero de 2027 solo constaba en Redis, y el secret
 `REDIS_URL` de GitHub lleva a `localhost`: se leían las 25, de una en una y sin relectura.
 Si un día no consta ni en Postgres ni en Redis vuelve a pasar eso, y sale un aviso por semana.
@@ -226,13 +233,10 @@ las fichas. Es una llamada por acta, frente a las tres o cuatro de una ficha; lo
 cada una está sin medir en producción. Los licitadores que la PSCP y Euskadi publican como
 datos no gastan modelo.
 
-**Decisión del propietario (2026-10-30):** se acepta que la cota de
-`tender-facts-v7` supere `LLM_BUDGET_USD_MONTHLY`, sin subir ese presupuesto ni
-bajar `PLIEGO_FACTS_BATCH`. Motivo: con NVIDIA el facturado es 0. Riesgo
-aceptado: en modo `enforce`, un mes con los lotes llenos puede agotar el
-presupuesto compartido y dejar sin servicio al asistente. Se revisa cuando haya
-coste por ficha medido (tabla de abajo) o si se cambia a un modelo que factura.
-El tope mensual propio de la ficha (D52) sigue por fijar.
+**Decisión del propietario (2026-10-30):** el lote de 25 no para a medio presupuesto ni se
+baja `PLIEGO_FACTS_BATCH`. Motivo: con NVIDIA el facturado es 0. La parte de no subir
+`LLM_BUDGET_USD_MONTHLY` la sustituye la del 2027-01-02 (§5). Se revisa si se cambia a un
+modelo que factura. El tope mensual propio de la ficha (D52) sigue por fijar.
 
 Desde el 2026-10-26 el lote ordena oportunidad abierta → favorito → **abierta
 con plazo que casa con alguna regla de vigilancia activa** → el resto
@@ -268,13 +272,13 @@ de cada persona (`services/fichas_del_radar.py`), repartidas por rondas. El máx
 pasada no cambia, pero ahora se llena mientras quede alguna sin leer: con seis pasadas
 son hasta 60 fichas al día, entre 1,26 USD nocionales (0,021 por ficha) y 1,92 (0,032,
 con segundo lector), y de 38 a 58 al mes. Lo anticipado para cuando el mes lleva
-gastada la mitad de `LLM_BUDGET_USD_MONTHLY` (25 USD); lo del correo y lo que pide una
+gastada la mitad de `LLM_BUDGET_USD_MONTHLY`; lo del correo y lo que pide una
 persona siguen. Sin medir aún: el log `radar_fichas_pedidas` dice cuántas pide cada
 pasada y `ficha_anticipada_omitida`, las que se dejaron.
 
 | Concepto | Valor |
 |---|---|
-| Coste por ficha medido (USD, con fecha) | 0,0093 sin segundo lector y antes de la pasada de criterios (2026-12-31, logs de `pliegos.yml`); con ellos, **por medir** |
+| Coste por ficha medido (USD, con fecha) | 0,0093 sin segundo lector y antes de la pasada de criterios (2026-12-31, logs de `pliegos.yml`); con ellos, 0,013 (2027-01-02, 1,59 USD en 100 fichas y 20 relecturas, mismos logs) |
 | Gasto mensual medido (USD, con fecha) | **por medir** |
 | **Tope mensual acordado para la ficha nocturna** | **por fijar — lo decide el propietario (D52)** |
 | Qué se hace al alcanzarlo | **por fijar** (bajar `PLIEGO_FACTS_EXTRA` o `PLIEGO_FACTS_BATCH`, o `PLIEGO_FACTS_ENABLED=false`) |

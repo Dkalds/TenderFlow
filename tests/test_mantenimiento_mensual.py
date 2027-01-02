@@ -138,6 +138,7 @@ def test_el_gasto_llm_es_el_del_mes_que_cierra_y_a_cero_no_se_da_por_gratis(
     monkeypatch, gasto: float, valor: float | None, cumple: bool | None
 ) -> None:
     claves: list[str] = []
+    monkeypatch.setattr(settings, "LLM_BUDGET_USD_MONTHLY", 50.0)
     monkeypatch.setattr(settings, "REDIS_URL", "redis://localhost:1/0")
     monkeypatch.setattr(
         BudgetGuard, "spent", lambda self, ventana: claves.append(self._key(ventana)) or gasto

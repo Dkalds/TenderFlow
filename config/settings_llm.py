@@ -77,9 +77,12 @@ class LlmSettings(BaseSettings):
     TECNOLOGIAS_AUTO_ENABLED: bool = True
 
     # ── LLM: presupuesto de gasto + timeout (RFC llm-dependencia-gestionada) ──
-    # Tope de gasto del proveedor LLM por ventana (USD). <= 0 desactiva el límite.
-    LLM_BUDGET_USD_DAILY: float = 5.0
-    LLM_BUDGET_USD_MONTHLY: float = 50.0
+    # Tope de gasto del proveedor LLM por ventana (USD). <= 0 desactiva el límite, pero con
+    # el del mes a 0 se paran también las fichas de más (`queda_medio_presupuesto`).
+    # Altos a propósito: NVIDIA no factura, y con 5 al día el examen de modelos del
+    # 2027-01-02 no probó ninguno. Bajarlos antes de usar un modelo que facture.
+    LLM_BUDGET_USD_DAILY: float = 100.0
+    LLM_BUDGET_USD_MONTHLY: float = 1000.0
     # El tope global protege la factura; el tope por usuario evita que una sola
     # cuenta consuma la ventana diaria de todos (denegación de servicio por
     # agotamiento de presupuesto). <= 0 lo desactiva, igual que sus hermanos.
@@ -87,14 +90,13 @@ class LlmSettings(BaseSettings):
     # C2.9 — cubo por ORGANIZACIÓN, además del de usuario.
     #
     # El tope por usuario evita que una cuenta agote la ventana global,
-    # pero no que una organización con veinte cuentas lo haga entre todas:
-    # veinte por 1 USD son 20, cuatro veces el tope diario global. Sin este
-    # cubo, el reparto entre clientes lo decide quién pregunta primero.
+    # pero no que una organización con muchas cuentas lo haga entre todas. Sin
+    # este cubo, el reparto entre clientes lo decide quién pregunta primero.
     #
-    # 5,0 = el tope diario global: por defecto una sola organización puede
+    # Igual al tope diario global: por defecto una sola organización puede
     # agotarlo, que es el comportamiento de hoy. Bajarlo es la decisión de
     # reparto, y se toma con datos de uso, no de antemano.
-    LLM_BUDGET_USD_DAILY_PER_ORG: float = 5.0
+    LLM_BUDGET_USD_DAILY_PER_ORG: float = 100.0
     # monitor: superar el presupuesto solo alerta (métrica + warning), no corta.
     # enforce: /ask responde 429 sin llamar al proveedor. Default enforce: en
     # monitor los topes de arriba no son un límite de gasto, solo un indicador,
