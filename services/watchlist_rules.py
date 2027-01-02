@@ -165,7 +165,7 @@ class WatchlistRule(BaseModel):
     excluir_organos: list[str] = Field(default_factory=list)
     excluir_cpvs: list[str] = Field(default_factory=list)
     webhook_id: int | None = None
-    #: «Poca competencia»: cuántas ofertas se esperan como mucho, según la ficha (v246).
+    #: «Poca competencia»: cuántas ofertas se esperan como mucho, según la ficha (v244).
     max_ofertas_esperadas: int | None = None
 
     @field_validator(

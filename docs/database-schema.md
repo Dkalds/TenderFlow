@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2027-01-02
 
-Revisión Alembic aplicada: `v246_ofertas_esperadas`.
+Revisión Alembic aplicada: `v244_ofertas_esperadas`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas

@@ -1,6 +1,6 @@
-"""v246: cuántas ofertas se esperan en cada licitación, y la regla que filtra por ello.
+"""v244: cuántas ofertas se esperan en cada licitación, y la regla que filtra por ello.
 
-Revision ID: v246_ofertas_esperadas
+Revision ID: v244_ofertas_esperadas
 Revises: v243_perfil_y_entrega
 Create Date: 2027-01-02
 
@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from alembic import op
 
-revision: str = "v246_ofertas_esperadas"
+revision: str = "v244_ofertas_esperadas"
 down_revision: str | None = "v243_perfil_y_entrega"
 branch_labels: str | tuple[str, ...] | None = None
 depends_on: str | tuple[str, ...] | None = None
