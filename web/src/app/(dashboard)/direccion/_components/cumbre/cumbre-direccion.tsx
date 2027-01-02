@@ -23,6 +23,7 @@ import {
   dinero,
   fraseDelAnio,
   fraseDelAnioCerrado,
+  ganadasSinImporte,
   levantarMontana,
   siGanas,
   type Cumbre,
@@ -67,7 +68,7 @@ export function CumbreDireccion({
   pendientes: { total: number; desde?: string | null };
   /** Con menos de cinco cierres no se dice en qué acabaría el año. */
   sinBase?: boolean;
-  /** Un año que ya acabó: ni ofertas por decidir, ni hoy, ni objetivo que cambiar. */
+  /** Un año que ya acabó: ni ofertas por decidir ni hoy. Su objetivo se corrige sin tocar el vigente. */
   cerrado?: boolean;
   /** El otro año que se puede ver desde aquí. */
   otroAnio?: { texto: string; onVer: () => void } | null;
@@ -111,10 +112,7 @@ export function CumbreDireccion({
             </p>
           ) : null}
           {sinImporte > 0 ? (
-            <p className="text-tf-body text-muted-foreground mt-2">
-              {formatNumber(sinImporte)} {sinImporte === 1 ? "ganada no tiene" : "ganadas no tienen"} importe y no{" "}
-              {sinImporte === 1 ? "suma" : "suman"}.
-            </p>
+            <p className="text-tf-body text-muted-foreground mt-2">{ganadasSinImporte(sinImporte)}</p>
           ) : null}
           <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 lg:pointer-events-auto lg:w-fit">
             {!cerrado && onApuntar && pendientes.total > 0 ? (
@@ -133,7 +131,13 @@ export function CumbreDireccion({
                 <ArrowDown aria-hidden="true" className="size-4 flex-none" />
               </button>
             ) : null}
-            {cerrado ? null : <BotonObjetivo organizationId={organizationId} anio={objetivo.anio} actual={meta} />}
+            <BotonObjetivo
+              organizationId={organizationId}
+              anio={objetivo.anio}
+              actual={meta}
+              cerrado={cerrado}
+              texto={cerrado ? (meta ? "Corregir el objetivo" : `Poner el objetivo de ${objetivo.anio}`) : undefined}
+            />
             {otroAnio ? (
               <Button
                 type="button"

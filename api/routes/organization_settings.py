@@ -37,6 +37,7 @@ from services.plantilla_tareas import (
 from shared.audit_events import ORG_SETTINGS_UPDATED
 from shared.dto import (
     OrganizationSettings,
+    OrganizationSettingsIn,
     OrganizationSettingsOut,
     ReportSchedule,
     ReportScheduleOut,
@@ -76,20 +77,30 @@ async def get_organization_settings(
 )
 async def put_organization_settings(
     organization_id: int,
-    body: OrganizationSettings,
+    body: OrganizationSettingsIn,
     ctx: Principal = Depends(require_any_auth),
 ) -> OrganizationSettingsOut:
     """Cambia solo las claves que vienen en el cuerpo; las demás se quedan como están.
 
-    Para vaciar una se manda vacía (`[]`, `{}` o `null`).
+    Para vaciar una se manda vacía (`[]`, `{}` o `null`). Corregir el objetivo del año
+    pasado (`objetivo_anio`) no cambia el vigente, que es el que devuelve la respuesta.
     """
+    objetivo_anio = body.objetivo_anio
+    fuera = {"objetivo_anio"}
     if ctx["auth_method"] != "session":
         # Una clave lo lee vacío: si devuelve lo que leyó, no puede borrarlo.
-        body = OrganizationSettings.model_validate(
-            body.model_dump(exclude={"datos_licitador"}, exclude_unset=True)
-        )
+        fuera.add("datos_licitador")
+    ajustes = OrganizationSettings.model_validate(
+        body.model_dump(exclude=fuera, exclude_unset=True)
+    )
     try:
-        guardados = await run_db(update_settings, int(ctx["user_id"]), organization_id, body)
+        guardados = await run_db(
+            update_settings,
+            int(ctx["user_id"]),
+            organization_id,
+            ajustes,
+            objetivo_anio=objetivo_anio,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     await invalidar_ranking(organization_id)
@@ -100,7 +111,12 @@ async def put_organization_settings(
         event_type=ORG_SETTINGS_UPDATED,
         user_id=int(ctx["user_id"]),
         resource=f"org:{organization_id}",
-        detail={"organization_id": organization_id, "campos": sorted(body.model_fields_set)},
+        detail={
+            "organization_id": organization_id,
+            "campos": sorted(ajustes.model_fields_set),
+            # Corregir un año cerrado no es cambiar el objetivo vigente.
+            **({"objetivo_anio": objetivo_anio} if objetivo_anio else {}),
+        },
     )
     return _para(ctx, guardados)
 

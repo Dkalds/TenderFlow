@@ -5310,7 +5310,8 @@ export interface paths {
          * Cambiar la configuración de la organización (owner/admin)
          * @description Cambia solo las claves que vienen en el cuerpo; las demás se quedan como están.
          *
-         *     Para vaciar una se manda vacía (`[]`, `{}` o `null`).
+         *     Para vaciar una se manda vacía (`[]`, `{}` o `null`). Corregir el objetivo del año
+         *     pasado (`objetivo_anio`) no cambia el vigente, que es el que devuelve la respuesta.
          */
         put: operations["put_organization_settings_api_v1_organizations__organization_id__settings_put"];
         post?: never;
@@ -11414,6 +11415,8 @@ export interface components {
             prevision_trimestral?: {
                 [key: string]: number;
             };
+            /** Previstos */
+            previstos?: components["schemas"]["PrevistoMes"][];
             /** Probabilidades Etapa */
             probabilidades_etapa?: components["schemas"]["ProbabilidadEtapa"][];
             /** Probabilidades Etapa Usadas */
@@ -17684,30 +17687,10 @@ export interface components {
             tarea_ids?: number[] | null;
         };
         /**
-         * OrganizationSettings
-         * @description Configuración de producto de una organización (``organizations.settings_json``).
-         *
-         *     ``tecnologias`` son las familias del diccionario (``SAP``, ``MICROSOFT``…)
-         *     que vende la organización. Vacío significa «todas»: el Radar puntúa el
-         *     universo entero, como hasta 2026-09. Con familias declaradas, el Radar
-         *     acota su universo a ellas cuando el usuario no filtra por tecnología a
-         *     mano, y la ingesta no cambia —el filtro es una vista sobre el corpus, no
-         *     una pérdida de datos.
-         *
-         *     **Ámbito de mercado (F6.1).** El resto de campos de ámbito —CPVs, CCAAs,
-         *     rango de importe, tipos de órgano y procedimientos excluidos— vivían sólo
-         *     en el perfil **personal** (``api/routes/me.py``), así que cada miembro
-         *     tenía que reconfigurar a mano lo que la organización entera comparte, y
-         *     quien no lo hacía veía el mercado sin acotar. Aquí son de la organización,
-         *     y la precedencia es explícita: **perfil personal → organización → global**.
-         *     En todos, la lista vacía significa «sin restricción», nunca «ninguno»: un
-         *     ámbito que se interpretara al revés vaciaría el Radar en silencio el día
-         *     que alguien guardara la configuración sin tocar un campo.
-         *
-         *     No hay migración: ``organizations.settings_json`` es JSON y admite claves
-         *     nuevas. La que D39 pre-autorizaba no hace falta.
+         * OrganizationSettingsIn
+         * @description Lo que se cambia, y de qué año es el objetivo.
          */
-        OrganizationSettings: {
+        OrganizationSettingsIn: {
             /** Ccaas */
             ccaas?: string[];
             /** Cpvs */
@@ -17717,6 +17700,8 @@ export interface components {
             importe_max?: number | null;
             /** Importe Min */
             importe_min?: number | null;
+            /** Objetivo Anio */
+            objetivo_anio?: number | null;
             /** Objetivo Anual Eur */
             objetivo_anual_eur?: number | null;
             /** Probabilidades Etapa */
@@ -19670,6 +19655,19 @@ export interface components {
              * @default 50
              */
             umbral_semanal: number;
+        };
+        /**
+         * PrevistoMes
+         * @description En cuánto acabaría el año, según lo que había ese mes.
+         */
+        PrevistoMes: {
+            /** Fin Previsto Eur */
+            fin_previsto_eur: number;
+            /**
+             * Mes
+             * Format: date
+             */
+            mes: string;
         };
         /**
          * PriceFormulaFact
@@ -24925,20 +24923,32 @@ export interface components {
         VistaInformeOut: {
             /** Abiertas */
             abiertas: number;
+            /** Anio */
+            anio: number;
             /** Desiertas */
             desiertas: number;
             /** Dias Vencimiento */
             dias_vencimiento: number;
+            /** Fin Previsto Eur */
+            fin_previsto_eur?: number | null;
             /** Ganadas */
             ganadas: number;
+            /** Ganadas Sin Importe */
+            ganadas_sin_importe: number;
+            /** Ganado Anio Eur */
+            ganado_anio_eur: number;
             /** Importe Ganado */
             importe_ganado: number;
             /** Nuevas */
             nuevas: number;
+            /** Objetivo Eur */
+            objetivo_eur?: number | null;
             /** Organization Id */
             organization_id: number;
             /** Perdidas */
             perdidas: number;
+            /** Presentadas Sin Resultado */
+            presentadas_sin_resultado: number;
             /** Vacio */
             vacio: boolean;
             /** Vencen */
@@ -39498,7 +39508,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OrganizationSettings"];
+                "application/json": components["schemas"]["OrganizationSettingsIn"];
             };
         };
         responses: {

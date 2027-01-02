@@ -42,6 +42,7 @@ const PocosCierres = dynamic(() => import("./pocos-cierres").then((modulo) => mo
 const ApuntarResultados = dynamic(() => import("./apuntar-resultados").then((modulo) => modulo.ApuntarResultados), {
   loading: () => <PanelLoading height={260} />,
 });
+const ContratosQueAcaban = dynamic(() => import("./contratos-que-acaban").then((modulo) => modulo.ContratosQueAcaban));
 
 export function ResultadoView({
   cuadro,
@@ -109,6 +110,7 @@ export function ResultadoView({
             </div>
           </>
         )}
+        {cerrado ? null : <ContratosQueAcaban />}
       </div>
     </>
   );

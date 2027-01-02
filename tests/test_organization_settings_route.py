@@ -135,6 +135,54 @@ def test_sin_objetivo_antes_no_se_inventa_el_del_anio_pasado(equipo) -> None:
     assert objetivo_del_anio(guardado, este - 1) is None
 
 
+@pytest.mark.parametrize("anterior", [None, 2_500_000.0])
+def test_corregir_el_objetivo_del_anio_pasado_no_toca_ningun_otro(equipo, anterior) -> None:
+    """Ni el vigente, aunque nadie lo haya vuelto a poner este año, ni los de antes."""
+    este = hoy_peninsular().year
+
+    def objetivos() -> list[float | None]:
+        guardado = OrganizationRepository().get_settings(equipo.org)
+        return [objetivo_del_anio(guardado, anio) for anio in (este - 2, este - 1, este)]
+
+    if anterior:
+        OrganizationRepository().update_settings(equipo.org, {"objetivo_anual_eur": anterior})
+    for corregido in (900_000, 1_200_000, None):
+        # La respuesta es la configuración vigente.
+        vigente = equipo.guardar(objetivo_anual_eur=corregido, objetivo_anio=este - 1)
+        assert vigente["objetivo_anual_eur"] == anterior
+        assert objetivos() == [anterior, corregido, anterior]
+
+    for fuera in (este - 2, este + 1):
+        rechazo = equipo.guardar(codigo=422, objetivo_anual_eur=1, objetivo_anio=fuera)
+        assert "del pasado" in rechazo["detail"]
+    assert objetivos() == [anterior, None, anterior]
+
+    with connect_read() as c:
+        rastro = f"event={ORG_SETTINGS_UPDATED} |%{este - 1}%"
+        (cuantas,) = c.execute(
+            "SELECT count(*) FROM audit_log WHERE detail LIKE %s", (rastro,)
+        ).fetchone()
+    assert cuantas == 3  # una por corrección, con su año
+
+
+def test_dos_personas_cambiando_dos_anios_no_se_pisan(equipo, monkeypatch) -> None:
+    """Otra guarda el de este año justo antes de que se escriba el del pasado."""
+    este = hoy_peninsular().year
+    equipo.guardar(objetivo_anual_eur=1_000_000)
+    escribir = OrganizationRepository.update_settings
+
+    def con_otra_por_medio(repo, org, patch, **kwargs) -> Any:
+        otra = {"objetivo_anual_eur": 3e6, "objetivos_por_anio": {str(este): 3e6}}
+        escribir(repo, org, otra)
+        return escribir(repo, org, patch, **kwargs)
+
+    monkeypatch.setattr(OrganizationRepository, "update_settings", con_otra_por_medio)
+    vigente = equipo.guardar(objetivo_anual_eur=900_000, objetivo_anio=este - 1)
+    assert vigente["objetivo_anual_eur"] == 3e6
+    guardado = OrganizationRepository().get_settings(equipo.org)
+    assert [objetivo_del_anio(guardado, a) for a in (este - 1, este)] == [900_000, 3e6]
+
+
 def test_un_extremo_del_rango_se_compara_con_el_otro_guardado(equipo) -> None:
     """Un rango al revés guardado haría ilegible la configuración entera."""
     equipo.guardar(importe_max=100_000, cpvs=["72"])
