@@ -192,7 +192,7 @@ export const invitacion = esquemaDeDto("OrganizationMemberInvite")(
  * Las etapas válidas no se enumeran aquí: las trae la respuesta
  * (`probabilidades_etapa_default`).
  */
-export const probabilidadesEtapa = esquemaDeDto("OrganizationSettings")(
+export const probabilidadesEtapa = esquemaDeDto("OrganizationSettingsIn")(
   {
     probabilidades_etapa: z.record(z.string(), enteroOpcional(0, 100)),
   },
@@ -208,6 +208,7 @@ export const probabilidadesEtapa = esquemaDeDto("OrganizationSettings")(
     "procedimientos_excluidos",
     // Se fija en Dirección, junto a la cifra que se compara con él.
     "objetivo_anual_eur",
+    "objetivo_anio",
     // Tiene su propia hoja en Equipo › Empresa.
     "datos_licitador",
   ],

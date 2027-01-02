@@ -20,7 +20,7 @@ Dos cosas, con dos almacenes distintos y a propósito:
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 
 from api.concurrency import run_db
 from api.routes.dual_auth import require_any_auth
@@ -37,6 +37,7 @@ from services.plantilla_tareas import (
 from shared.audit_events import ORG_SETTINGS_UPDATED
 from shared.dto import (
     OrganizationSettings,
+    OrganizationSettingsIn,
     OrganizationSettingsOut,
     ReportSchedule,
     ReportScheduleOut,
@@ -76,13 +77,7 @@ async def get_organization_settings(
 )
 async def put_organization_settings(
     organization_id: int,
-    body: OrganizationSettings,
-    objetivo_anio: int | None = Query(
-        default=None,
-        ge=1,
-        description="De qué año es el `objetivo_anual_eur` del cuerpo: este o el pasado. "
-        "Sin él, el año en curso.",
-    ),
+    body: OrganizationSettingsIn,
     ctx: Principal = Depends(require_any_auth),
 ) -> OrganizationSettingsOut:
     """Cambia solo las claves que vienen en el cuerpo; las demás se quedan como están.
@@ -90,17 +85,20 @@ async def put_organization_settings(
     Para vaciar una se manda vacía (`[]`, `{}` o `null`). Corregir el objetivo del año
     pasado (`objetivo_anio`) no cambia el vigente, que es el que devuelve la respuesta.
     """
+    objetivo_anio = body.objetivo_anio
+    fuera = {"objetivo_anio"}
     if ctx["auth_method"] != "session":
         # Una clave lo lee vacío: si devuelve lo que leyó, no puede borrarlo.
-        body = OrganizationSettings.model_validate(
-            body.model_dump(exclude={"datos_licitador"}, exclude_unset=True)
-        )
+        fuera.add("datos_licitador")
+    ajustes = OrganizationSettings.model_validate(
+        body.model_dump(exclude=fuera, exclude_unset=True)
+    )
     try:
         guardados = await run_db(
             update_settings,
             int(ctx["user_id"]),
             organization_id,
-            body,
+            ajustes,
             objetivo_anio=objetivo_anio,
         )
     except ValueError as exc:
@@ -115,7 +113,7 @@ async def put_organization_settings(
         resource=f"org:{organization_id}",
         detail={
             "organization_id": organization_id,
-            "campos": sorted(body.model_fields_set),
+            "campos": sorted(ajustes.model_fields_set),
             # Corregir un año cerrado no es cambiar el objetivo vigente.
             **({"objetivo_anio": objetivo_anio} if objetivo_anio else {}),
         },

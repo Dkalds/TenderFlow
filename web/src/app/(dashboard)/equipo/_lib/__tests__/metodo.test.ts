@@ -144,7 +144,8 @@ describe("¿quién se entera?", () => {
       anio: 2026,
       objetivo_eur: null,
       ganado_anio_eur: 0,
-      fin_previsto_eur: 0,
+      ganadas_sin_importe: 0,
+      fin_previsto_eur: null,
       vacio: false,
     };
     const euros = (n: number) => `${n} €`;
@@ -159,7 +160,10 @@ describe("¿quién se entera?", () => {
     expect(contarAnio({ ...vista, ganado_anio_eur: 100, fin_previsto_eur: 250 }, euros)).toBe(
       "En 2026 llevas 100 € y acabarías en 250 €.",
     );
-    expect(contarAnio({ ...vista, objetivo_eur: 900 }, euros)).toBe("En 2026 llevas 0 € de 900 € y acabarías en 0 €.");
+    // Sin base para decir en qué acabaría, se calla; lo que no suma se dice.
+    expect(contarAnio({ ...vista, objetivo_eur: 900, ganadas_sin_importe: 1 }, euros)).toBe(
+      "En 2026 llevas 0 € de 900 €. 1 ganada sin importe.",
+    );
   });
 
   it.each([

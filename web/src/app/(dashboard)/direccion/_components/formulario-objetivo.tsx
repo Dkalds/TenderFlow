@@ -30,7 +30,7 @@ export function FormularioObjetivo({
 }) {
   const id = React.useId();
   const [texto, setTexto] = React.useState(textoDeImporte(actual));
-  const guardar = useUpdateOrganizationSettings(organizationId, anio);
+  const guardar = useUpdateOrganizationSettings(organizationId);
   // Lo ha abierto un botón: el foco sigue a donde se escribe.
   const campo = React.useRef<HTMLInputElement>(null);
   React.useEffect(() => campo.current?.focus(), []);
@@ -40,7 +40,7 @@ export function FormularioObjetivo({
 
   const enviar = async (objetivo: number | null) => {
     try {
-      await guardar.mutateAsync({ objetivo_anual_eur: objetivo });
+      await guardar.mutateAsync({ objetivo_anual_eur: objetivo, objetivo_anio: anio });
       toast.success(objetivo == null ? "Objetivo quitado" : "Objetivo guardado");
       onCerrar();
     } catch {

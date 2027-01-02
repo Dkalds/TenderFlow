@@ -787,20 +787,27 @@ def update_settings(
     # Antes de escribir: si fallara después, daría error con los ajustes ya guardados.
     nifs = _nifs_declarados(organization_id)
     cambios = body.model_dump(mode="json", exclude_unset=True)
-    if "objetivo_anual_eur" in cambios:
-        guardado = _repo.get_settings(organization_id)
-        este_anio = hoy_peninsular().year
-        anio = objetivo_anio or este_anio
-        if anio not in (este_anio - 1, este_anio):
-            raise ValueError("Solo se puede cambiar el objetivo de este año o el del pasado.")
+    este_anio = hoy_peninsular().year
+    anio = objetivo_anio or este_anio
+    if anio not in (este_anio - 1, este_anio):
+        raise ValueError("Solo se puede cambiar el objetivo de este año o el del pasado.")
+
+    def con_historial(guardado: dict[str, object]) -> dict[str, object]:
         historial = _objetivos_con(guardado, anio, cambios["objetivo_anual_eur"])
+        nuevos = {**cambios, _CLAVE_OBJETIVOS: historial}
         if anio < este_anio:
             # El vigente no cambia, y se apunta: sin su propia entrada, este año
             # heredaría el que se acaba de corregir.
-            del cambios["objetivo_anual_eur"]
+            del nuevos["objetivo_anual_eur"]
             historial.setdefault(str(este_anio), objetivo_del_anio(guardado, este_anio))
-        cambios[_CLAVE_OBJETIVOS] = historial
-    merged = _repo.update_settings(organization_id, cambios, validar=_exigir_rango_coherente)
+        return nuevos
+
+    merged = _repo.update_settings(
+        organization_id,
+        # Con la fila bloqueada: dos personas cambiando dos años no se pisan el historial.
+        con_historial if "objetivo_anual_eur" in cambios else cambios,
+        validar=_exigir_rango_coherente,
+    )
     guardados = ajustes_guardados(merged, organization_id)
     _alerta_por_defecto(organization_id, user_id, guardados)
     return _ajustes_out(organization_id, guardados, nifs)

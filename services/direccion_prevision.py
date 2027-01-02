@@ -54,6 +54,11 @@ class ObjetivoAnual(BaseModel):
     #: `ganado / objetivo`. Pasa de 1 cuando se supera.
     pct: float | None = Field(default=None, ge=0)
 
+    @property
+    def fin_previsto_eur(self) -> float:
+        """En cuánto acabaría el año: lo ganado más lo previsto hasta diciembre."""
+        return round(self.ganado_eur + self.previsto_eur, 2)
+
 
 class ProbabilidadEtapa(BaseModel):
     """La probabilidad que se usa en una etapa, frente a la que se observa."""

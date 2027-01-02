@@ -655,7 +655,7 @@ class OrganizationRepository:
     def update_settings(
         self,
         organization_id: int,
-        patch: dict[str, Any],
+        patch: dict[str, Any] | Callable[[dict[str, object]], dict[str, object]],
         *,
         validar: Callable[[dict[str, object]], None] | None = None,
     ) -> dict[str, Any]:
@@ -664,7 +664,8 @@ class OrganizationRepository:
         Fusión superficial a propósito: cada clave es una configuración entera
         (``tecnologias`` es la lista completa), no un árbol que haya que
         recorrer. Leer y escribir en la misma transacción evita que dos
-        administradores pisándose se pierdan mutuamente una clave.
+        administradores pisándose se pierdan mutuamente una clave. Si lo nuevo sale
+        de lo guardado, ``patch`` es una función: recibe la fila ya bloqueada.
 
         ``validar`` recibe lo fusionado antes de escribirlo, con la fila
         bloqueada: si lanza, no se guarda nada.
@@ -681,7 +682,7 @@ class OrganizationRepository:
                     current = parsed if isinstance(parsed, dict) else {}
                 except (json.JSONDecodeError, TypeError):
                     current = {}
-            merged = {**current, **patch}
+            merged = {**current, **(patch(current) if callable(patch) else patch)}
             if validar is not None:
                 validar(merged)
             conn.execute(

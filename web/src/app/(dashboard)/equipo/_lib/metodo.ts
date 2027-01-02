@@ -197,9 +197,17 @@ export function contarInforme(vista: Schemas["VistaInformeOut"], importe: (euros
 
 /** Cómo va el año, que el correo cuenta antes que la semana. `null` si no hay nada que decir. */
 export function contarAnio(vista: Schemas["VistaInformeOut"], importe: (euros: number) => string): string | null {
-  const { anio, objetivo_eur: objetivo, ganado_anio_eur: ganado, fin_previsto_eur: previsto } = vista;
-  if (!objetivo && !previsto) return null;
-  return `En ${anio} llevas ${importe(ganado)}${objetivo ? ` de ${importe(objetivo)}` : ""} y acabarías en ${importe(previsto)}.`;
+  const {
+    anio,
+    objetivo_eur: objetivo,
+    ganado_anio_eur: ganado,
+    ganadas_sin_importe: sinImporte,
+    fin_previsto_eur: fin,
+  } = vista;
+  if (!objetivo && !ganado && !sinImporte && !fin) return null;
+  const llevas = `En ${anio} llevas ${importe(ganado)}${objetivo ? ` de ${importe(objetivo)}` : ""}`;
+  const aparte = sinImporte ? ` ${sinImporte} ${sinImporte === 1 ? "ganada" : "ganadas"} sin importe.` : "";
+  return `${llevas}${fin ? ` y acabarías en ${importe(fin)}` : ""}.${aparte}`;
 }
 
 /**

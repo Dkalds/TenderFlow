@@ -152,7 +152,7 @@ export type DocumentosResult = Schemas["DocumentosResult"];
 // las mejoras de producto de 2026-09. El enlace del ICS es una ruta firmada:
 // el cliente le antepone su propio origen (ver `calendario-suscripcion.tsx`).
 export type CalendarioEnlace = Schemas["CalendarioEnlace"];
-export type OrganizationSettings = Schemas["OrganizationSettings"];
+export type OrganizationSettings = Schemas["OrganizationSettingsIn"];
 export type OrganizationSettingsOut = Schemas["OrganizationSettingsOut"];
 
 // La cuenta en Mi perfil: sesiones (C2.1), claves con tier (C2.3) y

@@ -116,13 +116,11 @@ class InformeSemanal:
     vencimientos: list[Vencimiento] = field(default_factory=list)
     #: El año natural frente a su objetivo, con la cuenta de Dirección.
     anio: ObjetivoAnual | None = None
+    #: En cuánto acabaría el año. ``None`` cuando Dirección tampoco lo dice: sin
+    #: cierres suficientes, con el objetivo cumplido o sin nada previsto que sumar.
+    fin_previsto_eur: float | None = None
     #: Presentadas que nadie ha cerrado todavía. Foto de hoy, sin ventana.
     presentadas_sin_resultado: int = 0
-
-    @property
-    def fin_previsto_eur(self) -> float:
-        """Lo ganado en el año más lo previsto hasta diciembre."""
-        return round(self.anio.ganado_eur + self.anio.previsto_eur, 2) if self.anio else 0.0
 
     @property
     def abiertas(self) -> int:
@@ -144,7 +142,7 @@ class InformeSemanal:
     def universo(self) -> str:
         return (
             f"Oportunidades de la organización {self.organization_id}, todas las fuentes. "
-            "Los cierres cuentan el día en que se registran."
+            "Los cierres de la semana cuentan el día en que se registran; los del año, el de su fecha."
         )
 
     @property
@@ -168,7 +166,12 @@ def construir(
 ) -> InformeSemanal:
     """Arma el informe leyendo las mismas consultas que la pantalla."""
     from db.repositories.pursuits import PursuitRepository
-    from services.direccion import _pendientes_de_resultado
+    from services.direccion import (
+        MINIMO_POR_CORTE,
+        Ventana,
+        _cerradas,
+        _pendientes_de_resultado,
+    )
     from services.previsto_mensual import anio_de
     from services.pursuits_metricas import sin_adjudicatario
 
@@ -228,7 +231,14 @@ def construir(
 
     hoy = hoy_peninsular(instante)
     informe.vencimientos = _vencimientos(repo, organization_id, instante)
-    informe.anio = anio_de(organization_id, filas, hoy)
+    informe.anio = anio = anio_de(organization_id, filas, hoy)
+    # Las condiciones de `fraseDelAnio` (web, `direccion/_lib/cumbre.ts`).
+    if (
+        anio.previsto_eur
+        and anio.falta_eur != 0
+        and len(_cerradas(filas, Ventana())) >= MINIMO_POR_CORTE
+    ):
+        informe.fin_previsto_eur = anio.fin_previsto_eur
     informe.presentadas_sin_resultado = _pendientes_de_resultado(filas, hoy)[0]
     return informe
 
@@ -288,16 +298,18 @@ def _datos_del_anio(informe: InformeSemanal) -> list[tuple[str, int | str, str]]
     """``(rótulo, cifra, nota)`` de cómo va el año; vacío si no hay nada que decir."""
     datos: list[tuple[str, int | str, str]] = []
     anio = informe.anio
-    if anio and (anio.objetivo_eur or informe.fin_previsto_eur or anio.ganadas_sin_importe):
+    fin = informe.fin_previsto_eur
+    if anio and (anio.objetivo_eur or anio.ganado_eur or fin or anio.ganadas_sin_importe):
         notas = []
         if anio.objetivo_eur and anio.pct is not None:
-            notas.append(f"{anio.pct * 100:.0f} % de {formatear_euros(anio.objetivo_eur)}")
+            # Con algo por ganar no es el 100 %, aunque redondee a eso.
+            pct = min(round(anio.pct * 100), 99) if anio.falta_eur else round(anio.pct * 100)
+            notas.append(f"{pct} % de {formatear_euros(anio.objetivo_eur)}")
         if anio.ganadas_sin_importe:
             notas.append(f"{contar(anio.ganadas_sin_importe, 'ganada', 'ganadas')} sin importe")
-        datos = [
-            ("Ganado", formatear_euros(anio.ganado_eur), " · ".join(notas)),
-            ("Acabarías en", formatear_euros(informe.fin_previsto_eur), "con lo que hay abierto"),
-        ]
+        datos = [("Ganado", formatear_euros(anio.ganado_eur), " · ".join(notas))]
+        if fin:
+            datos.append(("Acabarías en", formatear_euros(fin), "con lo que hay abierto"))
     if informe.presentadas_sin_resultado:
         datos.append(("Presentadas sin resultado", informe.presentadas_sin_resultado, ""))
     return datos
@@ -512,6 +524,7 @@ def vista_previa(user_id: int, organization_id: int | None) -> VistaInformeOut:
         anio=hoy_peninsular(informe.generado_en).year,
         objetivo_eur=anio.objetivo_eur if anio else None,
         ganado_anio_eur=anio.ganado_eur if anio else 0,
+        ganadas_sin_importe=anio.ganadas_sin_importe if anio else 0,
         fin_previsto_eur=informe.fin_previsto_eur,
         vacio=informe.vacio,
     )

@@ -36,10 +36,8 @@ export function useOrganizationSettings(organizationId: OrganizacionActiva) {
  * (`services/organizations.py::update_settings`). Reenviar la configuración
  * entera desde la caché borraba lo que otro administrador hubiera guardado
  * mientras tanto.
- *
- * `objetivoAnio`: de qué año es el objetivo que se guarda. Sin él, del que corre.
  */
-export function useUpdateOrganizationSettings(organizationId: OrganizacionActiva, objetivoAnio?: number) {
+export function useUpdateOrganizationSettings(organizationId: OrganizacionActiva) {
   const queryClient = useQueryClient();
   return useMutation({
     meta: { errorTitle: "No se pudo guardar la configuración de la organización" },
@@ -53,11 +51,7 @@ export function useUpdateOrganizationSettings(organizationId: OrganizacionActiva
     ) => {
       const url = `/api/v1/organizations/${organizationId}/settings`;
       const cuerpo = typeof cambio === "function" ? cambio(await fetchWithAuth<OrganizationSettingsOut>(url)) : cambio;
-      return apiMutate<OrganizationSettingsOut>(
-        "PUT",
-        objetivoAnio ? `${url}?objetivo_anio=${objetivoAnio}` : url,
-        cuerpo,
-      );
+      return apiMutate<OrganizationSettingsOut>("PUT", url, cuerpo);
     },
     onSuccess: (settings) => {
       queryClient.setQueryData(organizationSettingsKeys.detail(organizationId), settings);

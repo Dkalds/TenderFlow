@@ -23,6 +23,7 @@ import {
   dinero,
   fraseDelAnio,
   fraseDelAnioCerrado,
+  ganadasSinImporte,
   levantarMontana,
   siGanas,
   type Cumbre,
@@ -111,10 +112,7 @@ export function CumbreDireccion({
             </p>
           ) : null}
           {sinImporte > 0 ? (
-            <p className="text-tf-body text-muted-foreground mt-2">
-              {formatNumber(sinImporte)} {sinImporte === 1 ? "ganada no tiene" : "ganadas no tienen"} importe y no{" "}
-              {sinImporte === 1 ? "suma" : "suman"}.
-            </p>
+            <p className="text-tf-body text-muted-foreground mt-2">{ganadasSinImporte(sinImporte)}</p>
           ) : null}
           <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 lg:pointer-events-auto lg:w-fit">
             {!cerrado && onApuntar && pendientes.total > 0 ? (

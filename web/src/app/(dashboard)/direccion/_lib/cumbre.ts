@@ -211,6 +211,10 @@ export function sinOfertasQueDibujar(sinImporte: number): string {
   return `${mayuscula(enPalabras(sinImporte))} ofertas esperan resultado y no tienen importe.`;
 }
 
+/** Lo ganado que no está en la cifra porque nadie apuntó su importe. */
+export const ganadasSinImporte = (n: number): string =>
+  n === 1 ? "1 ganada no tiene importe y no suma." : `${formatNumber(n)} ganadas no tienen importe y no suman.`;
+
 /**
  * La frase bajo la cifra: cuánto era, cómo va frente a hace un año y en qué
  * acabaría. Sin base de cierres (`sinBase`), lo último se calla.
