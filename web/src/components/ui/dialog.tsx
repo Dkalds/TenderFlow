@@ -3,6 +3,7 @@
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
+import { salidaAlDesmontar } from "@/components/ui/salida-al-desmontar";
 import { cn } from "@/lib/utils";
 
 const Dialog = DialogPrimitive.Root;
@@ -11,7 +12,10 @@ const DialogClose = DialogPrimitive.Close;
 /** El velo y la X los comparte la hoja lateral (`sheet.tsx`). */
 function DialogOverlay() {
   return (
-    <DialogPrimitive.Overlay className="bg-scrim data-[state=open]:anim-duration-300 data-[state=closed]:anim-duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50" />
+    <DialogPrimitive.Overlay
+      ref={salidaAlDesmontar}
+      className="bg-scrim data-[state=open]:anim-duration-300 data-[state=closed]:anim-duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50"
+    />
   );
 }
 
@@ -75,6 +79,7 @@ function DialogContent({
     <DialogPrimitive.Portal>
       <DialogOverlay />
       <DialogPrimitive.Content
+        ref={salidaAlDesmontar}
         className={cn(
           "border-border bg-popover text-popover-foreground data-[state=open]:anim-duration-300 data-[state=closed]:anim-duration-200 fixed top-1/2 left-1/2 z-50 -translate-x-1/2 -translate-y-1/2 rounded-xl border p-5 shadow-lg focus:outline-none",
           "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
