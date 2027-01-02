@@ -554,7 +554,7 @@ describe("TableroAcciones", () => {
   ])("%s, los controles están", async (_caso, n, filtros, nombre) => {
     await cabecera(n, filtros);
     expect(screen.getByRole("button", { name: "Exportar a CRM" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Importar histórico" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Importar histórico" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: nombre })).toBeInTheDocument();
   });
 

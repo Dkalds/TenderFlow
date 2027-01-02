@@ -1,24 +1,48 @@
 /**
  * Leer una frase como filtros: «SAP o Oracle de más de 100 mil, sin Madrid, que
- * cierren antes del 20 de enero». Lo que no se entiende se busca como texto, y se
- * dice cuál es. Funciones puras, sin React ni modelo: responde mientras se escribe.
+ * cierren antes del 20 de enero». Lo que no es un filtro se busca como texto, y se dice
+ * cuál es, salvo lo que se niega: eso se devuelve sin entender, porque buscarlo traería
+ * justo lo contrario. Funciones puras, sin React ni modelo: responde mientras se escribe.
  */
 import type { Plazo } from "@/lib/plazo-licitaciones";
 import { foldText } from "@/lib/utils";
 import {
   conCorte,
+  conSoloSinDato,
+  conTramo,
   DIMENSIONES,
   esLugar,
   filtrada,
   MAGNITUDES,
   SIN_DATO,
   SIN_FILTROS,
+  soloSinDato,
   type Dimension,
   type Filtros,
 } from "./filtros";
+import { importeDicho, LETRAS, SUELO, TOPE } from "./frase-cifras";
+import { apartarCitas } from "./frase-citas";
+import { conDicho, leerColumnas } from "./frase-columnas";
 import { empresasDichas, type Visto } from "./frase-empresas";
-import { leerFechas, NEGADO, NIEGA, NO_A, NO_SUELTO, tapar } from "./frase-fechas";
-import { PALABRAS_VACIAS, type Termino } from "./terminos";
+import { leerFechas } from "./frase-fechas";
+import { DE_LUGAR, desdeDonde, finDeLista, noAmbiguo, sigueElNo, sinLeerDetras } from "./frase-listas";
+import {
+  apartarNo,
+  apellidoDe,
+  enBlanco,
+  juntarTrozos,
+  NEGADO,
+  negadoSinLeer,
+  NIEGA,
+  NO_A,
+  noDetras,
+  repartirNo,
+  tapar,
+  type Afirmado,
+  type Trozo,
+} from "./frase-negacion";
+import { plazoDicho } from "./frase-plazo";
+import { dice, type Termino } from "./terminos";
 
 export interface Lectura {
   filtros: Filtros;
@@ -26,6 +50,8 @@ export interface Lectura {
   solo: boolean;
   /** Las que pide: «SAP cerradas», «adjudicadas en 2025». Si no lo dice, `null`. */
   plazo: Plazo | null;
+  /** Lo que parece un filtro y no se sabe cuál, tal cual se escribió: «sin mantenimiento». */
+  noEntiendo: string;
 }
 
 /** «Con un presupuesto» delante de la cifra, que no se busca como texto. */
@@ -35,41 +61,22 @@ const ANIO = String.raw`(?!(?:19|20)\d\d(?!\d|[.,]\d|\s*(?:mil|millon|millones|k
 const CIFRA = String.raw`(\d[\d.,]*)\s*(mil(?!l)|k|millones|millon|m)?(?:\s*(€|euros|eur))?(?![a-z\d])`;
 const IMPORTE = `${ANIO}${CIFRA}`;
 
-/** «También las cerradas»: esas además de las que hay. */
-const ADEMAS = /(?<![a-z])(?:tambien|ademas|inclu[a-z]+)(?: (?:de|con|las))* $/;
+/** El mismo lector que el del campo del importe. La coma de «100.000,» es de la frase. */
+const importe = (cifra: string, unidad = ""): number => importeDicho(`${cifra.replace(/[.,]+$/, "")} ${unidad}`) ?? NaN;
 
-/** El plazo que se nombra. «Adjudicadas» vale entre todas; «cerradas», no. */
-function plazoDicho(texto: string, hoy: number, actual: Plazo): Plazo | null {
-  // «Abiertos» no: son los procedimientos.
-  const vistos = texto.matchAll(/(?<![a-z])(abiertas|cerrad[ao]s|cerraron|adjudicad[ao]s|adjudicaron)(?![a-z])/g);
-  const dichos = [...vistos].map(({ 0: dicho, index }): Plazo | null => {
-    if (dicho.startsWith("adjudic")) return actual === "todas" ? null : "cerradas";
-    const antes = texto.slice(0, index);
-    const niega = NIEGA.test(antes);
-    // «Menos las cerradas este año» niega la fecha, no que hayan cerrado.
-    if (niega && leerFechas(texto, hoy, actual).conFecha(index)) return null;
-    if (!niega && ADEMAS.test(antes)) return "todas";
-    return (dicho === "abiertas") !== niega ? "abiertas" : "cerradas";
-  });
-  const lasDos = dichos.includes("abiertas") && dichos.includes("cerradas");
-  return lasDos || dichos.includes("todas") ? "todas" : (dichos[0] ?? null);
-}
-
-function importe(cifra: string, unidad: string | undefined): number {
-  const n = Number.parseFloat(cifra.replace(/\.(?=\d{3})/g, "").replace(",", "."));
-  return n * (!unidad ? 1 : /^(mil|k)$/.test(unidad) ? 1e3 : 1e6);
-}
-
-/** Por debajo de mil euros y sin unidad es un número cualquiera: «menos de 3 lotes». */
+/** Por debajo de mil euros y sin unidad es un número cualquiera: «menos de 3 técnicos». */
 const esImporte = (v: number, unidad: string | undefined) => Number.isFinite(v) && (!!unidad || v >= 1000);
 
 const PALABRA = /[^\s,;]+/g;
+const UNA_CIFRA = new RegExp(`\\d|(?<![a-z])(?:${LETRAS})(?![a-z])`);
 const ADJUDICADAS = /(?<![a-z])adjudic(?:ad[ao]s|aron)(?![a-z])/;
 const NO_AL_PLAZO = new RegExp(`${NO_A}(?=(?:abiertas|cerrad[ao]s|cerraron|adjudicad[ao]s|adjudicaron)(?![a-z]))`, "g");
-/** «Sin importe», «fuera de plazo»: solas no dicen nada, pero negadas sí. */
-const NEGADA = new RegExp(`${NO_A}(?=(?:plazo|presupuesto|importe|valor|procedimiento|abiertos)(?![a-z]))`, "g");
-/** Lo que puede ir entre dos nombres de una misma lista: «sin SAP, Oracle ni Sage». */
-const ENLACE = /^[\s,;]*(?:(?:y|e|o|u|ni|de|del|al?|la|el|los|las|en)[\s,;]+)*$/;
+/** «Fuera de plazo», «que no sean abiertos»: solas no dicen nada, pero negadas sí. */
+const CON_NO = /(?<![a-z])(?:plazo|presupuesto|importe|valor|procedimiento|abiertos)(?![a-z])/;
+/** De quién o de dónde es lo que se pide: «sin migración a la nube en Aragón» no niega Aragón. */
+const DE_QUIEN = new Set<Dimension>(["ccaa", "provincia", "organo", "adjudicatario"]);
+/** Ni los 100 mil de «sin mantenimiento de más de 100 mil». El acuerdo marco de «sin obligación de acuerdo marco», sí. */
+const APARTE = /^(?:con |de .*(?:\d|mas|menos))/;
 
 /** Los nombres, de más largo a más corto: «Ayuntamiento de Madrid» antes que «Madrid». Son miles y se lee a cada tecla. */
 const ordenados = new WeakMap<readonly Termino[], readonly Termino[]>();
@@ -82,24 +89,59 @@ function deLargoACorto(terminos: readonly Termino[]): readonly Termino[] {
 /**
  * Lee la frase. `hoy` en días desde 1970. Cada trozo reconocido se tapa con espacios
  * del mismo largo: así lo que queda se recupera de la frase original, con sus tildes.
+ * `aparte`, los que una lectura anterior vio que se negaban sin saber qué son.
  */
 export function leerFrase(
   frase: string,
   terminos: readonly Termino[],
   hoy: number,
   actual: Plazo = "abiertas",
+  aparte: readonly Trozo[] = [],
 ): Lectura {
   const original = ` ${frase.normalize("NFC").replace(/\s+/g, " ")} `;
-  const plegada = foldText(original);
-  const pedido = plazoDicho(plegada, hoy, actual);
+  const { plegada: sinCitas, textos, sinEntender } = apartarCitas(original, foldText(original));
+  const { texto: plegada, detras } = apartarNo(sinCitas);
+  const pedido = plazoDicho(plegada, hoy, actual, detras);
   const adjudicadas = plegada.search(ADJUDICADAS);
-  const fechas = leerFechas(plegada, hoy, pedido ?? actual);
+  const fechas = leerFechas(plegada, hoy, pedido ?? actual, detras);
   // El «no» de «no cerradas» y «no adjudicadas» ya se ha tenido en cuenta.
-  let resto = fechas.resto.replace(NO_AL_PLAZO, (todo) => " ".repeat(todo.length));
-  const filtros = { ...SIN_FILTROS, tramos: { ...SIN_FILTROS.tramos, ...fechas.tramos } };
-  const comer = (patron: string, leer: (niega: boolean, ...grupos: string[]) => boolean | void) => {
-    resto = tapar(resto, `${NEGADO}(?:${patron})`, (no, ...grupos) => leer(Boolean(no), ...grupos));
+  const sinPlazo = fechas.resto.replace(NO_AL_PLAZO, (todo) => " ".repeat(todo.length));
+  let resto = repartirNo(sinPlazo, terminos, sinEntender);
+  const blanquear = (...trozo: Trozo) => {
+    resto = enBlanco(resto, trozo);
   };
+  sinEntender.push(...fechas.noCaben);
+  const apartar = (trozo: Trozo) => {
+    sinEntender.push(trozo);
+    blanquear(...trozo);
+  };
+  aparte.forEach(apartar);
+  const afirmado: Afirmado[] = [];
+  const negado: Trozo[] = [];
+  const comer = (patron: string, leer: (niega: boolean, ...grupos: string[]) => boolean | void) => {
+    resto = tapar(resto, `${NEGADO}(?:${patron})`, (trozo, no, ...grupos) => {
+      const dicho = plegada.slice(...trozo);
+      if (!no && noDetras(plegada, trozo[1], detras)) return void sinEntender.push(trozo);
+      const leido = leer(Boolean(no), ...grupos);
+      if (leido === false) return false;
+      if (!no) afirmado.push({ trozo, aparte: APARTE.test(dicho) });
+      // «No más de 3 lotes de mobiliario» es un tope.
+      else if (!UNA_CIFRA.test(dicho)) negado.push(trozo);
+    });
+  };
+
+  // Los importes ya van sin él.
+  comer("sin iva", () => {});
+  let leidos: Filtros = { ...SIN_FILTROS, tramos: { ...SIN_FILTROS.tramos, ...fechas.tramos } };
+  comer("(?:con )?(?:un )?score (?:(?:de|desde|mas|por|encima|minimo|al|que) )*(\\d{1,3})(?: o mas)?", (niega, n) => {
+    if (niega) return false;
+    leidos = conTramo(leidos, "score", [Math.min(100, Number(n)), null]);
+  });
+  comer("(?:las )?calientes?", (niega) => {
+    leidos = conTramo(leidos, "score", niega ? [null, 74] : [75, null]);
+  });
+  // Antes que los importes: «más de 3 lotes» también empieza como «más de 3 millones».
+  leidos = leerColumnas(comer, leidos, pedido ?? actual);
 
   // Primero lo largo: «entre» antes que «más de».
   // Sin el «entre», solo una unidad o una moneda dicen que es dinero: «expediente 1234-5678», «1500 a 3000 usuarios».
@@ -110,32 +152,19 @@ export function leerFrase(
       const esDinero = ua || moneda || ub || otra || (conEntre && !pareceAnio);
       const [desde, hasta] = [importe(a, ua || ub), importe(b, ub)];
       if (niega || !esDinero || !esImporte(hasta, ub)) return false;
-      filtros.tramos.importe = [Math.min(desde, hasta), Math.max(desde, hasta)];
+      leidos = conTramo(leidos, "importe", [Math.min(desde, hasta), Math.max(desde, hasta)]);
     };
   comer(`${DE_IMPORTE}(?:de )?entre ${CIFRA} y ${CIFRA}`, rango(true));
-  comer("(?:con )?(?:un )?score (?:(?:de|desde|mas|por|encima|minimo|al|que) )*(\\d{1,3})(?: o mas)?", (niega, n) => {
-    if (niega) return false;
-    filtros.tramos.score = [Math.min(100, Number(n)), null];
-  });
-  comer("(?:las )?calientes?", (niega) => {
-    filtros.tramos.score = niega ? [null, 74] : [75, null];
-  });
-  // La misma cifra que en una alerta (`services/regla_de_frase.py`), que negada no la sabe guardar.
-  comer("(?:con |de )?(?:muy )?poca competencia", (niega) => {
-    filtros.tramos.esperadas = niega ? [3, null] : [null, 2];
-  });
   // «De 100 a 300 mil euros», sin el «entre».
   comer(`${DE_IMPORTE}(?:de )?${CIFRA}(?: a | ?[-–] ?)${CIFRA}`, rango(false));
   /** «No más de 100 mil» es «hasta 100 mil», y «no menos de», «desde». */
   const limite = (esTope: boolean) => (niega: boolean, n: string, u: string) => {
     const v = importe(n, u);
     if (!esImporte(v, u)) return false;
-    const [desde, hasta] = filtros.tramos.importe;
-    filtros.tramos.importe = esTope !== niega ? [desde, v] : [v, hasta];
+    const [desde, hasta] = leidos.tramos.importe;
+    leidos = conTramo(leidos, "importe", esTope !== niega ? [desde, v] : [v, hasta]);
   };
-  const SUELO = "mas de|desde|minimo|al menos|a partir de|por encima de|superior a|mayor de|mayor que";
   comer(`${DE_IMPORTE}(?:de )?(?:${SUELO}) ${IMPORTE}`, limite(false));
-  const TOPE = "menos de|hasta|maximo|como mucho|por debajo de|inferior a|menor de|menor que";
   comer(`${DE_IMPORTE}(?:de )?(?:${TOPE}) ${IMPORTE}`, limite(true));
 
   const vistos: Visto[] = [];
@@ -143,7 +172,7 @@ export function leerFrase(
     if (adjudicadas < 0 || vistos.some(({ d }) => d === "adjudicatario")) return;
     for (const empresa of empresasDichas(resto, adjudicadas, terminos, lejos)) {
       vistos.push(empresa);
-      resto = resto.slice(0, empresa.inicio) + " ".repeat(empresa.fin - empresa.inicio) + resto.slice(empresa.fin);
+      blanquear(empresa.inicio, empresa.fin);
     }
   };
   // Antes que los demás nombres, que pueden empezar igual: «Oracle Ibérica» no es la tecnología.
@@ -157,28 +186,45 @@ export function leerFrase(
         continue;
       }
       vistos.push({ ...termino, inicio, fin });
-      resto = resto.slice(0, inicio) + " ".repeat(termino.nombre.length) + resto.slice(fin);
+      blanquear(inicio, fin);
+      // Antes de mirar si se niega: «fuera de la provincia de Sevilla».
+      if (esLugar(termino.d)) blanquear(inicio - (DE_LUGAR.exec(resto.slice(0, inicio))?.[0].length ?? 0), inicio);
       inicio = resto.indexOf(termino.nombre, fin);
     }
   }
   // Y después, por si iban entre medias: «adjudicadas en Madrid a Indra».
   leerEmpresas(true);
-  const sinAdjudicar = adjudicadas >= 0 && NIEGA.test(fechas.resto.slice(0, adjudicadas));
-  let leidos: Filtros = filtros;
-  let previo = null as { d: Dimension; fin: number; fuera: boolean } | null;
-  for (const { d, valor, inicio, fin } of vistos.sort((a, b) => a.inicio - b.inicio)) {
+  const negadas = NIEGA.test(fechas.resto.slice(0, adjudicadas)) || noDetras(plegada, adjudicadas, detras) > 0;
+  const sinAdjudicar = adjudicadas >= 0 && negadas;
+  vistos.sort((a, b) => a.inicio - b.inicio);
+  /** Lo leído que puede ser lo contrario. */
+  const alReves: Trozo[] = [];
+  let previo = null as { d: Dimension; inicio: number; fin: number; fuera: boolean; enLista: boolean } | null;
+  for (const [i, { d, valor, inicio, fin }] of vistos.entries()) {
     const delante = resto.slice(previo?.fin ?? 0, inicio);
-    const siguen: boolean = previo?.d === d && previo.fuera && ENLACE.test(delante);
+    const suya = NIEGA.exec(delante)?.[0] ?? "";
+    const hay = DIMENSIONES.some(
+      (otra) => (otra === d || (esLugar(otra) && esLugar(d))) && leidos.cortes[otra].si.length,
+    );
+    const conEl = { negada: suya !== "", hay, enLista: previo?.enLista === true };
+    const siguen = previo?.fuera && sigueElNo(plegada, vistos, i, conEl);
+    if (siguen === null) alReves.push([previo!.inicio, finDeLista(plegada, vistos, i)]);
+    const suNo = { desde: inicio - suya.length, pedido: !previo?.fuera, detras };
+    const ambiguo = suya && !siguen && noAmbiguo(plegada, vistos, i, suNo);
+    if (ambiguo) alReves.push(ambiguo);
     // «No adjudicadas a Indra» niega a Indra; «no adjudicadas en Madrid», no a Madrid.
     const negada = d === "adjudicatario" && previo?.d !== d && sinAdjudicar;
-    const negacion = siguen ? delante : (NIEGA.exec(delante)?.[0] ?? "");
-    const fuera: boolean = siguen || negada || negacion !== "";
-    resto = resto.slice(0, inicio - negacion.length) + " ".repeat(negacion.length) + resto.slice(inicio);
-    const { si, no } = leidos.cortes[d];
-    if (!si.includes(valor) && !no.includes(valor)) {
-      leidos = conCorte(leidos, d, fuera ? { si, no: [...no, valor] } : { si: [...si, valor], no });
-    }
-    previo = { d, fin, fuera };
+    const negacion = siguen ? delante : suya;
+    const acaba = negacion ? 0 : noDetras(plegada, fin, detras);
+    const desde = acaba && desdeDonde(plegada, vistos, inicio);
+    if (acaba && desde < inicio) alReves.push([desde, acaba]);
+    const fuera = siguen || negada || negacion !== "";
+    blanquear(inicio - negacion.length, inicio);
+    leidos = conDicho(leidos, d, valor, fuera || acaba > 0);
+    // «Fuera de Madrid mantenimiento» son dos cosas.
+    if (negacion && !esLugar(d)) negado.push([inicio - negacion.length, fin]);
+    if (!fuera && !acaba) afirmado.push({ trozo: [inicio, fin], d, aparte: DE_QUIEN.has(d) });
+    previo = { d, inicio: inicio - negacion.length, fin, fuera, enLista: siguen === true };
   }
   // «Adjudicadas», sin decir a quién: las que tienen adjudicatario. «No adjudicadas», las que no.
   const { si, no } = leidos.cortes.adjudicatario;
@@ -187,23 +233,39 @@ export function leerFrase(
     else if (!no.length) leidos = conCorte(leidos, "adjudicatario", { si: [SIN_DATO], no });
   }
 
-  const dice = ([p]: RegExpExecArray) => !PALABRAS_VACIAS.has(p) && /[a-z\d]/.test(p);
-  // «SAP excluyendo mantenimiento»: un «no» que no ha negado nada se queda a la vista, salvo que aún no siga nada.
-  const ultima = [...plegada.matchAll(PALABRA)].findLast(dice)?.index ?? 0;
-  const aLaVista = new Set([
-    ...[...resto.matchAll(NO_SUELTO)].map(({ index }) => index).filter((donde) => donde < ultima),
-    ...[...resto.matchAll(NEGADA)].flatMap(({ 0: no, index }) => [index, index + no.length]),
-  ]);
-  const palabras = [...resto.matchAll(PALABRA)].filter((m) => dice(m) || aLaVista.has(m.index));
+  const pendiente = negadoSinLeer(resto, afirmado);
+  alReves.push(...pendiente.filter(({ leido }) => leido).map(({ trozo }) => trozo));
+  for (const [inicio, fin] of negado) {
+    const apellido = apellidoDe(resto, fin);
+    if (apellido.split(" ").some(dice)) alReves.push([inicio, fin + apellido.length]);
+  }
+  const conNoDetras = sinLeerDetras(plegada, resto, vistos, { detras, sinEntender });
+  alReves.push(...conNoDetras.filter(([desde, hasta]) => vistos.some(({ fin }) => fin > desde && fin < hasta)));
+  // «Sin licencias de SAP» no pide SAP, ni «sin SAP Business One» lo quita: se vuelve a leer sin ese trozo.
+  if (alReves.length) return leerFrase(frase, terminos, hoy, actual, [...aparte, ...alReves]);
   // Una letra rara puede cambiar de largo al plegarla: entonces no se puede volver a la original.
-  const fuente = original.length === resto.length ? original : resto;
+  const fuente = original.length === resto.length ? original : plegada;
+  for (const { trozo } of pendiente) {
+    const dicho = resto.slice(...trozo);
+    // «SAP sin»: aún no ha dicho qué.
+    if (dicho.split(" ").some(dice) || CON_NO.test(dicho)) apartar(trozo);
+  }
+  conNoDetras.forEach(apartar);
+  for (const { 0: palabra, index } of resto.matchAll(PALABRA)) {
+    // El paréntesis de «SAP (Oracle sí)» no hace de «sí)» una palabra que buscar.
+    if (dice(palabra.replace(/[^a-z\d]+$|^[^a-z\d]+/g, "")))
+      textos.push({ index, texto: fuente.slice(index, index + palabra.length) });
+  }
+  const q = textos.sort((a, b) => a.index - b.index).map(({ texto }) => texto);
   // «En diciembre de 2024»: de las abiertas no cerró ninguna.
-  const [, ultimo] = filtros.tramos.cierre;
+  const [, ultimo] = leidos.tramos.cierre;
   const yaCerradas = actual === "abiertas" && ultimo != null && ultimo < hoy;
   return {
-    filtros: { ...leidos, q: palabras.map((m) => fuente.slice(m.index, m.index + m[0].length)).join(" ") },
-    solo: /(?<![a-z])(solo|solamente)(?![a-z])/.test(foldText(original)),
+    filtros: { ...leidos, q: q.join(" ") },
+    // «Un solo lote» es una cifra.
+    solo: /(?<![a-z])(?<! un )(solo|solamente)(?![a-z])/.test(plegada),
     plazo: pedido ?? (yaCerradas ? "cerradas" : null),
+    noEntiendo: juntarTrozos(fuente, sinEntender),
   };
 }
 
@@ -225,7 +287,9 @@ export function sumarLectura(antes: Filtros, { filtros, solo }: Lectura): Filtro
       ),
     });
   }
-  const tramos = { ...juntos.tramos };
-  for (const m of MAGNITUDES) if (filtrada(filtros, m)) tramos[m] = filtros.tramos[m];
-  return { ...juntos, tramos };
+  for (const m of MAGNITUDES) {
+    if (soloSinDato(filtros, m)) juntos = conSoloSinDato(juntos, m);
+    else if (filtrada(filtros, m)) juntos = conTramo(juntos, m, filtros.tramos[m]);
+  }
+  return juntos;
 }
