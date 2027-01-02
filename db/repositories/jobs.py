@@ -232,7 +232,8 @@ class JobsRepository:
     # ``services.jobs`` mide la espera en cola y la duración con el reloj del
     # servidor, sin otro viaje. El ``FROM jobs a`` es la misma fila leída con
     # la instantánea de la sentencia, es decir, antes de que el ``SET`` vacíe
-    # ``locked_at``. ``None`` si el job no existía.
+    # ``locked_at``. ``None`` si el job no existía. Ese ``locked_at`` es el del último
+    # latido: quien ejecutó bajo ``latido`` pasa además el de su reclamación.
     #
     # ``locked_by`` es la valla de quien cierra lo que reclamó: con él, el cierre
     # solo se aplica si el job sigue ``running`` a su nombre. Sin valla, un

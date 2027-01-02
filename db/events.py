@@ -614,6 +614,21 @@ def mark_dispatched(
         return bool(cur.rowcount > 0)
 
 
+def sellar_sin_canal(con_canal: Collection[str]) -> int:
+    """Saca de la cola los pendientes cuyo tipo no está en ``con_canal``. Devuelve cuántos.
+
+    Una sola sentencia: de uno en uno (:func:`mark_dispatched`) cada evento cuesta una
+    transacción, y un millar se comía el presupuesto de la pasada sin entregar nada.
+    """
+    with connect() as c:
+        cur = c.execute(
+            "UPDATE domain_events SET dispatched_at = %s "
+            "WHERE dispatched_at IS NULL AND event_type <> ALL(%s)",
+            (now_utc_iso(), list(con_canal)),
+        )
+        return int(cur.rowcount)
+
+
 def caducar_pendientes(
     creados_antes_de: str,
     *,
