@@ -1,15 +1,8 @@
 /** La ficha en palabras: lo que se enseña y lo que se puede quitar. */
 
 import { describe, expect, it } from "vitest";
-import {
-  chipsDeFicha,
-  compactar,
-  contratosDetras,
-  leerFicha,
-  quitarDeFicha,
-  textoAviso,
-  textoSinCubrir,
-} from "../_lib/ficha";
+import { textoAviso, textoSinCubrir } from "../_lib/avisos";
+import { chipsDeFicha, compactar, contratosDetras, leerFicha, quitarDeFicha } from "../_lib/ficha";
 import { respuesta } from "./datos";
 
 const SIN_ETIQUETA = (codigo: string) => codigo;

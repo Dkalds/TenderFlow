@@ -289,6 +289,18 @@ describe("el listado", () => {
     expect(screen.getByText(dicho)).toBeInTheDocument();
   });
 
+  it("de la pregunta sale una alerta, también sin resultados, y dice qué no guarda", () => {
+    const ficha: Ficha = { tecnologias: ["SAP"], baja_min: 20 };
+    for (const contratos of [[contrato()], []]) {
+      verRespuesta(preguntas({ ficha, respuesta: respuesta({ total: contratos.length }), contratos }));
+      expect(screen.getAllByRole("link", { name: "Crear alerta" })).toHaveLength(1);
+      expect(screen.getByText(/^Una alerta avisa de licitaciones nuevas y no guarda «Baja/)).toBeInTheDocument();
+      cleanup();
+    }
+    verRespuesta(preguntas({ ficha: { baja_min: 20 }, respuesta: respuesta({ total: 1 }), contratos: [contrato()] }));
+    expect(screen.queryByRole("link", { name: "Crear alerta" })).toBeNull();
+  });
+
   it("la tarifa se comprueba en la página del pliego", async () => {
     verRespuesta(
       preguntas({
