@@ -21,14 +21,17 @@ export function TableroAviso({
   onLimpiar: () => void;
 }) {
   const parcial = total > cargadas;
-  if (!hayFiltros(filtros) && !parcial) return null;
+  const filtrado = hayFiltros(filtros);
+  const porPlazo = filtros.plazo !== "todos";
+  const porAccion = filtros.accion !== "todas";
+  if (!filtrado && !parcial) return null;
   return (
     <Aviso
       tone={parcial ? "warning" : "info"}
       variant="banda"
       className="flex-none"
       action={
-        hayFiltros(filtros) ? (
+        filtrado ? (
           <button
             type="button"
             onClick={onLimpiar}
@@ -39,21 +42,13 @@ export function TableroAviso({
         ) : undefined
       }
     >
-      {hayFiltros(filtros)
+      {filtrado
         ? `${formatNumber(total)} ${total === 1 ? "oportunidad casa" : "oportunidades casan"} con los filtros. El río es de toda la organización.`
         : `Hay ${formatNumber(total)} oportunidades.`}
-      {filtros.plazo !== "todos" && filtros.accion !== "todas"
-        ? " El plazo y la acción solo cuentan las abiertas sin presentar."
-        : filtros.plazo !== "todos"
-          ? " El plazo solo cuenta las abiertas sin presentar."
-          : filtros.accion !== "todas"
-            ? " La próxima acción solo cuenta las abiertas sin presentar."
-            : null}
-      {filtros.importe === "sin_importe"
-        ? " «Sin importe comparable» son las abiertas sin precio ofertado ni presupuesto sin IVA; no cuenta las que no se presentaron a tiempo."
-        : filtros.importe === "presentadas_sin_importe"
-          ? " Son las presentadas sin precio ofertado ni presupuesto sin IVA."
-          : null}
+      {(porPlazo || porAccion) &&
+        ` ${porPlazo ? (porAccion ? "El plazo y la acción solo cuentan" : "El plazo solo cuenta") : "La próxima acción solo cuenta"} las abiertas sin presentar.`}
+      {filtros.importe !== "todos" &&
+        " Van sin precio ofertado ni presupuesto sin IVA; las que no se presentaron a tiempo no cuentan."}
       {parcial &&
         ` Se ven las ${formatNumber(cargadas)} con actividad más reciente y puede faltar alguna que venza pronto: acota con los filtros para ver el resto.`}
     </Aviso>
