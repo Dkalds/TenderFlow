@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 from typing import Any
 
 import pytest
@@ -12,13 +14,14 @@ from db import connection
 from db.feature_flags import set_flag
 from llm import budget
 from llm.herramientas import Eleccion, SinEleccion
-from services.investigador import preguntas
+from services.investigador import exportar, preguntas
 from shared.concurrency import llm_limiter
 from tests.claves import clave_de_prueba, dueno_de_prueba
 from tests.semilla_ficha import contrato, organismo, sap
 
 RUTA = "/api/v1/investigador/preguntar"
 CRIBA = "/api/v1/investigador/criba"
+EXPORTAR = "/api/v1/investigador/exportar"
 DEFENSA = "Ministerio de Defensa"
 P31 = "sácame licitaciones de SAP en defensa con una bajada superior al 20%"
 
@@ -169,6 +172,48 @@ def test_la_criba_pide_sesion_y_flag(
     assert (r.status_code, r.json()["pasos"]) == (200, [])
     demasiados = client.post(CRIBA, json={"pasos": [{}] * 13}, headers=auth)
     assert demasiados.status_code == 422
+
+
+def _csv(client: TestClient, auth: dict[str, str], ficha: dict[str, Any]) -> list[dict[str, str]]:
+    r = client.post(EXPORTAR, json=ficha, headers=auth)
+    assert r.status_code == 200, r.text
+    assert "investigador_contratos_" in r.headers["content-disposition"]
+    return list(csv.DictReader(io.StringIO(r.content.decode("utf-8-sig")), delimiter=";"))
+
+
+@pytest.mark.usefixtures("encendida", "corpus")
+def test_el_csv_lleva_todos_y_no_solo_los_de_la_pantalla(
+    client: TestClient, auth: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for n in range(25):
+        contrato(f"duda{n}", tecnologia="SAP", raw_keywords="sap", cpv="79000000")
+    ficha = {"tecnologias": ["SAP"]}
+    en_pantalla = _preguntar(client, auth, ficha=ficha, limite=1)
+    assert (len(en_pantalla["contratos"]), len(en_pantalla["dudosos"])) == (1, 20)
+
+    filas = _csv(client, auth, ficha)
+    assert len(filas) == en_pantalla["total"] + en_pantalla["total_dudosos"] == 28
+    assert {f["id_externo"] for f in filas if not f["dudas"]} == {"b14", "fuera"}
+    assert filas[0]["dudas"] == ""
+    assert filas[-1]["dudas"] == "Puede que no sea de esa tecnología"
+    [b14] = [f for f in filas if f["id_externo"] == "b14"]
+    assert (b14["adjudicatarias"], float(b14["adjudicado"])) == ("ACME SL", 86_000)
+    with connection.connect_read() as c:
+        [(rastro,)] = c.execute(
+            "SELECT detail FROM audit_log WHERE action = 'export.downloaded'"
+        ).fetchall()
+    assert '"n_rows": 28' in rastro
+    assert "SAP" not in rastro
+
+    monkeypatch.setattr(exportar, "MAX_CONTRATOS", 3)
+    assert [bool(f["dudas"]) for f in _csv(client, auth, ficha)] == [False, False, True]
+
+
+def test_el_csv_pide_sesion_flag_y_permiso(client: TestClient, auth: dict[str, str]) -> None:
+    assert client.post(EXPORTAR, json={}).status_code == 401
+    assert client.post(EXPORTAR, json={}, headers=auth).status_code == 404
+    clave = clave_de_prueba("solo-ask", scopes="ask:read", user_id=dueno_de_prueba("ana"))
+    assert client.post(EXPORTAR, json={}, headers={"X-API-Key": clave}).status_code == 403
 
 
 def test_la_pantalla_sabe_si_esta_encendida(client: TestClient, auth: dict[str, str]) -> None:

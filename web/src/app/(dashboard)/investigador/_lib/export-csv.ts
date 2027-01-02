@@ -1,5 +1,5 @@
 /**
- * Exportación a CSV de los resultados que ya están en pantalla.
+ * Exportación a CSV de los resultados de una búsqueda por palabras que ya están en pantalla.
  *
  * No pasa por `/exports/download`: el CSV se arma aquí con lo que la vista
  * tiene, así que la descarga solo se mide si se emite por `descargarBlob`. Las
@@ -9,36 +9,7 @@
  */
 
 import { csvBlob, descargarBlob } from "@/lib/export";
-import { DUDA } from "./avisos";
-import type { Contrato } from "./ficha";
 import type { SearchResult } from "./types";
-
-/** Los contratos de una pregunta. `dudas` vacía: comprobado. */
-export function exportarContratos(contratos: Contrato[]) {
-  const filas = contratos.map((c) => ({
-    id_externo: c.id_externo,
-    titulo: c.titulo,
-    organo: c.organo,
-    ccaa: c.ccaa,
-    estado: c.estado,
-    fecha_publicacion: c.fecha_publicacion,
-    fecha_limite: c.fecha_limite,
-    fecha_adjudicacion: c.fecha_adjudicacion,
-    vence: c.vence,
-    adjudicatarias: c.adjudicatarias.join("; "),
-    presupuesto: c.presupuesto,
-    adjudicado: c.adjudicado,
-    baja_pct: c.baja_pct,
-    tarifa_perfil: c.tarifa?.perfil,
-    tarifa_eur_hora: c.tarifa?.eur_hora,
-    dudas: c.dudas?.map((d) => DUDA[d]).join("; "),
-  }));
-  descargarBlob(
-    `investigador_contratos_${Date.now()}.csv`,
-    csvBlob([Object.keys(filas[0] ?? {}), ...filas.map((fila) => Object.values(fila))]),
-    "investigador",
-  );
-}
 
 const HEADERS = [
   "id_externo",

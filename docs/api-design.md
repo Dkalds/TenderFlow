@@ -91,7 +91,7 @@ Los scopes los resuelve `api/scopes.py::required_scope_for_request` a partir del
 | `data:read` | GET | `/adjudicaciones`, `/auth/me`, `/auth/oauth`, `/health`, `/health/live`, `/health/ready`, `/jobs`, `/meta/filters`, `/meta/last-extraction`, `/predicciones/calibracion`, `/publico/cobertura`, `/publico/hubs`, `/publico/licitaciones`, `/publico/sitemap`, `/radar/dismissals`, `/radar/proximas`, `/radar/subcontratas`, `/resoluciones`, `/tecnologias/keywords` |
 | `data:write` | POST/PUT/DELETE | `/auth/dev-login`, `/auth/login`, `/auth/logout`, `/auth/password`, `/auth/password-reset`, `/auth/register`, `/auth/totp`, `/auth/verify-email`, `/publico/solicitudes-acceso`, `/radar/dismissals`, `/search/semantic`, `/tecnologias/keywords`, `/telemetria/eventos` |
 | `empresas:read` | GET | `/empresas`, `/empresas/stats` |
-| `exports:read` | GET | `/exports/calendario`, `/exports/calendario.ics`, `/exports/crm`, `/exports/descargas`, `/exports/download` |
+| `exports:read` | GET/POST | `/exports/calendario`, `/exports/calendario.ics`, `/exports/crm`, `/exports/descargas`, `/exports/download`, `/investigador/exportar` |
 | `feature_flags:read` | GET | `/feature-flags` |
 | `feedback:read` | GET | `/feedback/asistente`, `/feedback/model-info`, `/feedback/queue`, `/feedback/stats`, `/feedback/taxonomia` |
 | `feedback:write` | POST | `/feedback`, `/feedback/asistente` |

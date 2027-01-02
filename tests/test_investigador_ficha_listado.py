@@ -6,12 +6,13 @@ from typing import Any
 
 import pytest
 
+from db.database import connect
 from db.repositories.investigador_ficha import (
     Listado,
+    casi_cumplen,
     listado,
     nombres_sin_resolver,
     organismos_incluidos,
-    sin_duracion,
 )
 from shared.dto import Ficha
 from tests.semilla_ficha import (
@@ -297,11 +298,61 @@ def test_duracion() -> None:
     assert _ids(duracion_min=36) == largos
     assert _ids(duracion_max=36) == largos - {"por-fechas"} | {"1-anio"}
     ficha = Ficha(duracion_min=36)
-    [aviso] = sin_duracion(ficha, FIRMES, hoy=HOY)
-    assert (aviso.tipo, aviso.n) == ("duracion_desconocida", 4)
+    assert _casi(ficha) == {"duracion_desconocida": 4}
     # Solo los que cumplen lo demás.
-    assert sin_duracion(Ficha(duracion_min=36, texto=("3-anios",)), FIRMES, hoy=HOY) == []
-    assert sin_duracion(Ficha(), FIRMES, hoy=HOY) == []
+    assert _casi(Ficha(duracion_min=36, texto=("3-anios",))) == {}
+    assert _casi(Ficha()) == {}
+
+
+def _casi(ficha: Ficha) -> dict[str, int]:
+    return {a.tipo: a.n for a in casi_cumplen(ficha, FIRMES, hoy=HOY)}
+
+
+def test_ganados_por_una_ute() -> None:
+    contrato("ute", adjudicaciones=[{"nombre": "UTE ACME BETA"}])
+    contrato("sola", adjudicaciones=[{}])
+    contrato("sin-ganador")
+    empresa("UTE ACME BETA", "ute")
+    empresa("ACME", "sola")
+    with connect() as c:
+        c.execute("UPDATE empresas SET es_ute = 1 WHERE nombre_canonico LIKE 'UTE%'")
+    assert _ids(adjudicataria="ute") == {"ute"}
+    assert _casi(Ficha(adjudicataria="ute")) == {}
+
+
+def test_ganados_por_una_pyme() -> None:
+    pyme, grande, no_consta = ({"es_pyme": x} for x in (1, 0, None))
+    contrato("pyme", adjudicaciones=[pyme])
+    contrato("grande", adjudicaciones=[grande])
+    contrato("no-consta", adjudicaciones=[no_consta])
+    contrato("sin-ganador")
+    # Un lote que se sabe de una pyme basta; otro que no se sabe no lo pone en duda.
+    lotes = [{"numero": "1"}, {"numero": "2"}]
+    de_dos = [pyme | {"lote": "1"}, no_consta | {"lote": "2", "nombre": "BETA SL"}]
+    contrato("dos-lotes", lotes=lotes, adjudicaciones=de_dos)
+    assert _ids(adjudicataria="pyme") == {"pyme", "dos-lotes"}
+    assert _casi(Ficha(adjudicataria="pyme")) == {"pyme_desconocida": 1}
+    # La pyme y lo demás, sobre la misma adjudicación.
+    beta = Ficha(adjudicataria="pyme", empresas=("BETA",))
+    assert _ids(adjudicataria="pyme", empresas=["BETA"]) == set()
+    assert _casi(beta) == {"pyme_desconocida": 1}
+
+
+def test_desiertas() -> None:
+    contrato("desierta", estado="RES", algun_lote_desierto=True)
+    contrato("anulada-desierta", estado="ANUL", algun_lote_desierto=True)
+    contrato("en-parte", estado="RES", algun_lote_desierto=True, adjudicaciones=[{}])
+    contrato("adjudicada", estado="RES", algun_lote_desierto=False, adjudicaciones=[{}])
+    contrato("desistida", estado="RES", algun_lote_desierto=False)
+    contrato("no-consta", estado="RES")
+    contrato("sin-resolver", estado="PUB")
+    assert _ids(situacion="desierta") == {"desierta", "anulada-desierta"}
+    assert _casi(Ficha(situacion="desierta")) == {
+        "desierta_en_parte": 1,
+        "desierta_desconocida": 1,
+    }
+    solo = Ficha(situacion="desierta", texto=("sin-resolver",))
+    assert _casi(solo) == {}
 
 
 @pytest.mark.parametrize(

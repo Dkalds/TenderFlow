@@ -174,6 +174,12 @@ NUEVAS: dict[str, str] = {
         "más sobre la misma base, y meterlas ahí haría esperar a la respuesta y la tumbaría si "
         "una se agota. GET /analytics/* no conoce los filtros de la ficha."
     ),
+    "POST /api/v1/investigador/exportar": (
+        "Se miró GET /exports/download, que baja el corpus con los filtros del listado: no "
+        "conoce la ficha (baja, adjudicataria, tarifa, vencimiento, lo que queda en duda) ni "
+        "cabe en su URL. POST /investigador/preguntar la conoce, pero da páginas de hasta 100 "
+        "y solo 20 dudosos, y cada página repite la consulta entera."
+    ),
     "POST /api/v1/investigador/preguntar": (
         "Se miró POST /search/semantic, que busca palabras y solo devuelve contratos: es "
         "contrato público y no cabe en él un ranking, una cifra ni los filtros que la persona "

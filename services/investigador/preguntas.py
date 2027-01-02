@@ -39,7 +39,7 @@ from llm.herramientas import Eleccion, Herramienta, SinEleccion, elegir_herramie
 from llm.prompts import ChatMessage
 from observability.logging import get_logger
 from services import tecnologias_diccionario
-from services.investigador.sin_cubrir import CPV, OTRA_MEDIA, sin_cubrir
+from services.investigador.sin_cubrir import CPV, NO_ES_LA_GANADORA, OTRA_MEDIA, sin_cubrir
 from shared.dto import Asunto, Criba, CribaIn, Ficha, PreguntaIn, RespuestaInvestigador
 from shared.geo import NUTS3_TO_CCAA, PROVINCIAS
 from shared.texto import sin_tildes
@@ -155,6 +155,12 @@ _CIFRAS = (
 _MEDIA = re.compile(r"\b(?:medi[ao]s?|promedi\w+)\b")
 _OTRA_MEDIA = re.compile(rf"\b{OTRA_MEDIA}\b")
 _CPV = re.compile(rf"\b(?:{CPV}|\d{{8}})\b")
+_NO_ES_LA_GANADORA = re.compile(rf"\b{NO_ES_LA_GANADORA}\b")
+_ABIERTAS = re.compile(r"\babiertas?\b")
+_PROCEDIMIENTO = re.compile(
+    r"\b(?:procedimientos?|abiertos?|simplificad\w+|abreviad\w+|menor(?:es)?(?! (?:de|a|que)\b)|"
+    r"negocia\w+|restringid\w+|dialogos?|marco|dinamicos?|innovacion|direct[ao]s?|dedo)\b"
+)
 _FECHAS = [c for c in Ficha.model_fields if c.endswith(("_desde", "_hasta"))]
 #: Por su nombre plegado: el campo donde va y cómo se escribe ahí.
 _LUGARES = {alias: ("provincia", p) for p, datos in PROVINCIAS.items() for alias in datos.alias} | {
@@ -504,9 +510,18 @@ def _sin_inventos(ficha: Ficha, pregunta: PreguntaIn) -> Ficha:
     # Solo los que añade: «quita el 72» lo quita sin nombrar el CPV.
     if set(ficha.cpv) - set(vigente.cpv) and not se_dice(_CPV):
         cambios["cpv"] = vigente.cpv
+    # «Abiertas» es el plazo: a ratos la IA pone además los simplificados o los menores.
+    nuevos = set(ficha.procedimiento) - set(vigente.procedimiento)
+    if nuevos and se_dice(_ABIERTAS) and not se_dice(_PROCEDIMIENTO):
+        cambios["procedimiento"] = vigente.procedimiento
+    # En las que aún no ha ganado nadie no saldría ninguna.
+    sin_resolver = ficha.situacion in ("admite_ofertas", "en_evaluacion")
+    if ficha.adjudicataria and (sin_resolver or se_dice(_NO_ES_LA_GANADORA)):
+        cambios["adjudicataria"] = None
     ficha = ficha.model_copy(update=cambios)
-    if ficha.situacion == "anulada" and not (ficha.publicada_desde or ficha.publicada_hasta):
-        # Una anulada no tiene fecha de adjudicación: con ese filtro no saldría ninguna.
+    sin_ganadora = ficha.situacion in ("desierta", "anulada")
+    if sin_ganadora and not (ficha.publicada_desde or ficha.publicada_hasta):
+        # No tienen fecha de adjudicación: con ese filtro no saldría ninguna.
         a_publicada: dict[str, object] = {
             "publicada_desde": ficha.adjudicada_desde,
             "publicada_hasta": ficha.adjudicada_hasta,
@@ -618,7 +633,7 @@ def _ejecutar(
         )
     else:
         respuesta.cifras, respuesta.avisos = repo.cifras(ficha, firmes, hoy=hoy)
-    respuesta.avisos += repo.sin_duracion(ficha, firmes, hoy=hoy)
+    respuesta.avisos += repo.casi_cumplen(ficha, firmes, hoy=hoy)
 
 
 def dibujar(peticion: CribaIn, *, hoy: date) -> Criba:

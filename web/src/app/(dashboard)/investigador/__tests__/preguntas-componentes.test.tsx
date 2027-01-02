@@ -16,6 +16,8 @@ vi.mock("@/hooks/use-abrir-oportunidad", () => ({ useAbrirOportunidad: () => ({ 
 vi.mock("@/components/seguir-boton", () => ({ SeguirBoton: () => <button type="button">Seguir</button> }));
 const descargarBlob = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/export", async (original) => ({ ...(await original<typeof import("@/lib/export")>()), descargarBlob }));
+const { avisar, fallar } = vi.hoisted(() => ({ avisar: vi.fn(), fallar: vi.fn() }));
+vi.mock("@/lib/toast", () => ({ toast: { warning: avisar, error: fallar } }));
 vi.mock("@/components/pliego/pagina-pliego-dialog", () => ({
   PaginaPliegoDialog: ({ cita }: { cita: { documento_id: number; page_number: number } | null }): ReactNode =>
     cita && (
@@ -36,6 +38,7 @@ vi.mock("../_hooks/use-preguntas", async (original) => ({
   usePregunta,
 }));
 
+import { apiDoble } from "@/test/respuesta-api";
 import type { PreguntasInvestigador } from "../_hooks/use-conversacion";
 import { InvestigadorRespuesta } from "../_components/investigador-respuesta";
 import { InvestigadorSearchBar } from "../_components/investigador-search-bar";
@@ -82,6 +85,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   descargarBlob.mockReset();
+  avisar.mockReset();
+  fallar.mockReset();
   usePregunta.mockReset();
   criba.pasos = null;
 });
@@ -361,22 +366,52 @@ describe("el listado", () => {
     expect(onAlternar).toHaveBeenCalledWith(uno);
   });
 
-  it("el CSV lleva los confirmados y los dudosos, y dice cuáles son cuáles", async () => {
-    verRespuesta(
-      preguntas({
-        respuesta: respuesta({
-          total: 1,
-          total_dudosos: 1,
-          dudosos: [contrato({ id_externo: "D1", dudas: ["iva_desconocido"] })],
-        }),
+  describe("el CSV", () => {
+    const EXPORTAR = "POST /api/v1/investigador/exportar";
+    const respondida: Ficha = { tecnologias: ["SAP"], baja_min: 20 };
+
+    function exportar(total: number) {
+      // La ficha ya corregida, con lo que se ve todavía de la anterior.
+      const p = preguntas({
+        ficha: { tecnologias: ["ORACLE"] },
+        respuesta: respuesta({ ficha: fichaLeida(respondida), total, total_dudosos: 1 }),
         contratos: [contrato()],
-      }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Exportar CSV" }));
-    await waitFor(() => expect(descargarBlob).toHaveBeenCalled());
-    const lineas = (await (descargarBlob.mock.calls[0][1] as Blob).text()).trim().split(/\r?\n/);
-    expect(lineas).toHaveLength(3);
-    expect(lineas[2]).toContain("No consta si el presupuesto lleva IVA");
+      });
+      verRespuesta(p);
+      fireEvent.click(screen.getByRole("button", { name: "Exportar CSV" }));
+    }
+
+    it("lo compone la API con la ficha de lo que se ve, no solo con lo cargado", async () => {
+      const api = apiDoble({ [EXPORTAR]: [200, "id_externo"] });
+      exportar(300);
+      expect(screen.getByRole("button", { name: "Preparando…" })).toBeDisabled();
+      await waitFor(() => expect(descargarBlob).toHaveBeenCalledOnce());
+      expect(descargarBlob.mock.calls[0][0]).toMatch(/^investigador_contratos_\d+\.csv$/);
+      expect(api.llamadas(EXPORTAR).map((l) => l.cuerpo)).toEqual([respondida]);
+      expect(await screen.findByRole("button", { name: "Exportar CSV" })).toBeEnabled();
+      expect(avisar).not.toHaveBeenCalled();
+    });
+
+    it("dice cuándo no caben todos", async () => {
+      apiDoble({ [EXPORTAR]: [200, "id_externo"] });
+      exportar(12_000);
+      await waitFor(() =>
+        expect(avisar).toHaveBeenCalledWith(
+          expect.stringMatching(/^El CSV lleva los 10\.000 primeros de 12\.001 contratos\./),
+        ),
+      );
+    });
+
+    it("si falla, lo dice y no descarga nada", async () => {
+      apiDoble({ [EXPORTAR]: [429, { detail: "Tienes varias búsquedas en marcha." }] });
+      exportar(2);
+      await waitFor(() =>
+        expect(fallar).toHaveBeenCalledWith("No se pudo exportar", {
+          description: "Tienes varias búsquedas en marcha.",
+        }),
+      );
+      expect(descargarBlob).not.toHaveBeenCalled();
+    });
   });
 });
 

@@ -174,6 +174,11 @@ export function esAborto(error: unknown): boolean {
  * propósito: los exports pueden tardar minutos.
  */
 export async function fetchWithAuth<T>(url: string, options?: RequestInit): Promise<T> {
+  return readJsonBody<T>(await pedir(url, options));
+}
+
+/** La respuesta de {@link fetchWithAuth}, sin leer su cuerpo. */
+async function pedir(url: string, options?: RequestInit): Promise<Response> {
   const method = (options?.method ?? "GET").toUpperCase();
   const isMutation = method !== "GET" && method !== "HEAD";
   const csrf = isMutation ? getCsrfToken() : null;
@@ -199,7 +204,7 @@ export async function fetchWithAuth<T>(url: string, options?: RequestInit): Prom
     throw error;
   }
 
-  return readJsonBody<T>(res);
+  return res;
 }
 
 export class ApiError extends Error {
@@ -302,7 +307,7 @@ export async function errorDeRespuesta(res: Response, metodo: string, url: strin
 }
 
 /**
- * GET autenticado cuyo cuerpo **no** es JSON (ZIP, CSV, PDF…).
+ * {@link fetchWithAuth} para una respuesta que **no** es JSON (ZIP, CSV, PDF…).
  *
  * `fetchWithAuth` cierra con `res.json()`, así que un endpoint binario
  * —`GET /me/data` devuelve el ZIP del export RGPD— no puede pasar por él. Sin
@@ -313,17 +318,8 @@ export async function errorDeRespuesta(res: Response, metodo: string, url: strin
  * No emite telemetría a propósito: las descargas de datos personales son un
  * derecho RGPD y no uso de producto (ver `lib/export.ts`, `descargarBlob`).
  */
-export async function fetchBlobWithAuth(url: string): Promise<Blob> {
-  const res = await fetch(url, { credentials: "include" });
-
-  if (!res.ok) {
-    if (res.status === 401 && typeof window !== "undefined") {
-      redirectToLogin();
-    }
-    throw await errorDeRespuesta(res, "GET", url);
-  }
-
-  return res.blob();
+export async function fetchBlobWithAuth(url: string, options?: RequestInit): Promise<Blob> {
+  return (await pedir(url, options)).blob();
 }
 
 /**

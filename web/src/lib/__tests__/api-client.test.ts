@@ -7,6 +7,7 @@ import {
   ApiError,
   errorDeRespuesta,
   esAborto,
+  fetchBlobWithAuth,
   fetchWithAuth,
   mensajePorEstado,
 } from "@/lib/api-client";
@@ -65,6 +66,30 @@ describe("ApiError", () => {
       tipo: TIMEOUT,
       message: "La consulta tardó demasiado.",
       ruta: `${metodo} /api/v1/empresas/8`,
+    });
+  });
+});
+
+describe("fetchBlobWithAuth", () => {
+  it("devuelve el cuerpo sin leerlo como JSON, y el POST lleva su CSRF", async () => {
+    cookie("csrf_token=abc");
+    const fetchMock = apiResponde(200, "a;b");
+    const blob = await fetchBlobWithAuth("/x", { method: "POST", body: "{}" });
+    await expect(blob.text()).resolves.toContain("a;b");
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({
+      method: "POST",
+      credentials: "include",
+      headers: { "X-CSRF-Token": "abc" },
+      body: "{}",
+    });
+  });
+
+  it("si falla, lanza el ApiError con lo que dijo la API", async () => {
+    apiResponde(503, { type: TIMEOUT, detail: "La consulta tardó demasiado." });
+    expect(await fallo(fetchBlobWithAuth("/api/v1/me/data"))).toMatchObject({
+      status: 503,
+      message: "La consulta tardó demasiado.",
+      ruta: "GET /api/v1/me/data",
     });
   });
 });

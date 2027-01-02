@@ -150,7 +150,8 @@ export function Listas({
         ficha={vigente}
         corregir={corregir}
         ordenable={Math.max(total, dudosos.length) > 1}
-        contratos={[...contratos, ...dudosos]}
+        respondida={ficha}
+        encontrados={total + totalDudosos}
         alerta={alerta && <CrearAlerta href={alerta.href} />}
       />
       {loQueNoHara}

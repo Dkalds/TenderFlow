@@ -7,7 +7,7 @@
 
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { registrarEvento } from "@/lib/analytics";
-import { apiGet, fetchWithAuth } from "@/lib/api-client";
+import { apiGet, fetchBlobWithAuth, fetchWithAuth } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { investigadorKeys } from "@/lib/query-keys";
@@ -22,6 +22,18 @@ export const MIN_FRASE = 3;
 const TANDA = 20;
 /** Con margen para una API que arranca en frío: agotarlo busca por palabras aunque estén encendidas. */
 const PLAZO_ESTADO_MS = 10_000;
+
+/** Los que caben en el CSV (`MAX_CONTRATOS` de `services/investigador/exportar.py`). */
+export const TOPE_CSV = 10_000;
+
+/** Todos los contratos de la ficha, no solo los cargados: los compone la API. */
+export async function descargarCsv(ficha: Ficha) {
+  const [blob, { descargarBlob }] = await Promise.all([
+    fetchBlobWithAuth("/api/v1/investigador/exportar", { method: "POST", body: JSON.stringify(compactar(ficha)) }),
+    import("@/lib/export"),
+  ]);
+  descargarBlob(`investigador_contratos_${Date.now()}.csv`, blob, "investigador");
+}
 
 /** Con `frase`, la lee la IA; con `ficha` y sin `frase`, no. */
 export interface PeticionPregunta {

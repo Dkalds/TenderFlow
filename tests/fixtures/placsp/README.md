@@ -122,6 +122,7 @@ un NIF con `schemeName="OTROS"`, un `&#13;` dentro de un texto y dos
 | `26_modificaciones_por_lote_real` | **Real** (ZIP 2026-10). Dos prórrogas por lote, cada lote con su `ContractID`; cuatro fechas del `DOC_MOD` del perfil para cuatro `ContractModification` (se asignan por orden); una modificación a la baja (-8.200) |
 | `27_modificaciones_contrato_compartido_real` | **Real** (ZIP 2026-10). Dos lotes que publican el mismo `ContractID` y repiten `(ContractID, ID)`: el lote no se sabe y la clave se distingue por orden; cinco fechas para cuatro modificaciones, así que sin fecha; un plazo en `ANN` con el final en `MON` |
 | `28_modificaciones_sin_importes_real` | **Real** (ZIP 2026-10). Una suspensión sin importes y una resolución que publica el importe final a 0 (queda «no publicado») |
+| `29_lote_desierto_real` | **Real** (feed del 2027-01-02). Un único lote resuelto con `ResultCode` 3 y sin `WinningParty`: no hay adjudicación y `algun_lote_desierto` es cierto. Recibió una oferta: desierto no es «sin ofertas» |
 
 El caso 11 existe porque sin él invertir la prioridad en `_tender_deadline` no
 rompía ningún test del corpus (el 23, real, no basta: sus dos fechas

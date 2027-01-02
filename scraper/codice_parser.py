@@ -186,6 +186,19 @@ def _lote_del_resultado(tr: etree._Element) -> str | None:
     return None
 
 
+#: ``TenderResultCode`` de un lote desierto: sin más, provisional y definitivo.
+_CODIGOS_DESIERTO = frozenset({"3", "6", "7"})
+
+
+def _algun_lote_desierto(entry: etree._Element, cfs: str) -> bool | None:
+    """Si alguno de los resultados publicados es un desierto; ``None`` si aún no hay ninguno.
+
+    Un desierto no tiene ganador, así que :func:`parse_adjudicaciones` no lo devuelve.
+    """
+    codigos = entry.xpath(f"{cfs}/cac:TenderResult/cbc:ResultCode/text()", namespaces=NS)
+    return any(str(c).strip() in _CODIGOS_DESIERTO for c in codigos) if codigos else None
+
+
 def parse_adjudicaciones(entry: etree._Element, licitacion_id: str) -> list[Adjudicacion]:
     """Extrae todas las adjudicaciones (TenderResult+WinningParty) de una entry."""
     cfs = "./cacext:ContractFolderStatus"
@@ -1735,6 +1748,7 @@ def _parse_entry_base(entry: etree._Element, *, aplicar_filtro: bool) -> Licitac
         ),
         fondos_programa=_text(entry, f"{cfs}/cac:TenderingTerms/cbc:FundingProgram"),
         subcontratacion=_subcontratacion(entry, cfs),
+        algun_lote_desierto=_algun_lote_desierto(entry, cfs),
         condiciones=_condiciones_o_none(entry),
         contacto=_contacto(entry, cfs),
     )

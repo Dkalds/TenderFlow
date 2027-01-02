@@ -98,7 +98,10 @@ def test_el_where_de_analytics_entiende_los_tres() -> None:
                 "licitaciones.fecha_limite >= %s AND licitaciones.fecha_limite < %s",
             ],
             # La cota superior es exclusiva del día siguiente, como en el listado.
-            ["", "RES", "ADJ", "ANUL", "AGR", "EJEC", "2026-11-09", "2026-11-11", 5],
+            [
+                *("", "RES", "ADJ", "ANUL", "AGR", "EJEC"),
+                *("2026-11-08T23:00:00+00:00", "2026-11-10T23:00:00+00:00", 5),
+            ],
             id="solo_abiertas_y_ventana_de_cierre",
         ),
         pytest.param(

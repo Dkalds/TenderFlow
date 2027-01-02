@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 from collections.abc import Iterator
 from datetime import date, timedelta
@@ -458,7 +460,7 @@ def test_cu23_el_investigador_entiende_la_frase_y_ensena_donde_casa(client, api_
 def test_cu23_la_lista_el_asistente_y_la_alerta_hablan_de_los_mismos_contratos(
     client, api_db, monkeypatch
 ):
-    """CU-23 — de la respuesta a una pregunta, al asistente y a la alerta con sus filtros."""
+    """CU-23 — de la respuesta a una pregunta, al CSV, al asistente y a la alerta."""
     set_flag("investigador_preguntas", enabled=True, rollout_pct=100)
     # Sin plazo cerrado: la alerta solo avisa de lo que sigue a tiempo.
     plazo = {"fecha_limite": "2099-01-15T10:00:00+00:00"}
@@ -471,6 +473,11 @@ def test_cu23_la_lista_el_asistente_y_la_alerta_hablan_de_los_mismos_contratos(
     respuesta = exigir(sesion.post("/investigador/preguntar", json={"ficha": ficha}))
     assert (respuesta["salida"], respuesta["total"]) == ("resultado", 1)
     assert [c["id_externo"] for c in respuesta["contratos"]] == ["EXP-PREG-MADRID"]
+
+    descarga = sesion.post("/investigador/exportar", json=ficha)
+    assert descarga.status_code == 200, descarga.text
+    filas = csv.DictReader(io.StringIO(descarga.content.decode("utf-8-sig")), delimiter=";")
+    assert [f["id_externo"] for f in filas] == ["EXP-PREG-MADRID"]
 
     leido: dict[str, object] = {}
 

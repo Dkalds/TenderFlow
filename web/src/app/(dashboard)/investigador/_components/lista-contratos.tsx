@@ -2,13 +2,15 @@
 
 /** Los contratos de una respuesta, en panel: los que cumplen, los dudosos o los que menos se alejan. */
 
-import { useId, type ReactNode } from "react";
+import { useId, useTransition, type ReactNode } from "react";
 import { Download } from "lucide-react";
 import { SUPERFICIE_PANEL } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
+import { getErrorMessage } from "@/lib/query-feedback";
 import { toast } from "@/lib/toast";
 import { cn, formatNumber } from "@/lib/utils";
 import type { ExpedienteMarcado } from "../_hooks/use-asistente";
+import { descargarCsv, TOPE_CSV } from "../_hooks/use-preguntas";
 import { DUDA } from "../_lib/avisos";
 import { acotaBaja, type Contrato, type Ficha } from "../_lib/ficha";
 import { ContratoEncontrado, type Grupo } from "./contrato-encontrado";
@@ -30,19 +32,23 @@ const ORDENES = [
 export const CLASE_SELECT =
   "border-input bg-card text-foreground text-tf-body focus-visible:ring-ring h-9 rounded-md border px-2 font-medium focus-visible:ring-2 focus-visible:outline-none max-md:h-11";
 
-/** Ordenar y llevarse lo que se ve. */
+/** Ordenar y llevarse los contratos. */
 export function Herramientas({
   ficha,
   corregir,
   ordenable,
-  contratos,
+  respondida,
+  encontrados,
   alerta,
 }: {
   ficha: Ficha;
   corregir: (ficha: Ficha) => void;
   /** Hay más de uno que ordenar. */
   ordenable: boolean;
-  contratos: Contrato[];
+  /** La ficha de lo que se ve, que es lo que se exporta: `ficha` puede ir ya por otra corrección. */
+  respondida: Ficha;
+  /** Cuántos tiene, con los dudosos. */
+  encontrados: number;
   /** «Crear alerta», si la pregunta da para una. */
   alerta?: ReactNode;
 }) {
@@ -73,24 +79,31 @@ export function Herramientas({
         </>
       )}
       {alerta}
-      {contratos.length > 0 && (
-        <Button type="button" variant="outline" className="px-3 max-md:h-11" onClick={() => void exportar(contratos)}>
-          <Download aria-hidden="true" />
-          Exportar CSV
-        </Button>
-      )}
+      {encontrados > 0 && <ExportarCsv ficha={respondida} encontrados={encontrados} />}
     </div>
   );
 }
 
-/** El CSV se compone al pedirlo: su código no viaja con la primera carga. */
-async function exportar(contratos: Contrato[]) {
-  try {
-    const { exportarContratos } = await import("../_lib/export-csv");
-    exportarContratos(contratos);
-  } catch {
-    toast.error("No se pudo exportar. Vuelve a intentarlo.");
-  }
+function ExportarCsv({ ficha, encontrados }: { ficha: Ficha; encontrados: number }) {
+  const [preparando, empezar] = useTransition();
+  const exportar = () =>
+    empezar(async () => {
+      try {
+        await descargarCsv(ficha);
+        if (encontrados > TOPE_CSV)
+          toast.warning(
+            `El CSV lleva los ${formatNumber(TOPE_CSV)} primeros de ${formatNumber(encontrados)} contratos. Añade un filtro para llevarte el resto.`,
+          );
+      } catch (fallo) {
+        toast.error("No se pudo exportar", { description: getErrorMessage(fallo, "accion") });
+      }
+    });
+  return (
+    <Button type="button" variant="outline" className="px-3 max-md:h-11" disabled={preparando} onClick={exportar}>
+      <Download aria-hidden="true" />
+      {preparando ? "Preparando…" : "Exportar CSV"}
+    </Button>
+  );
 }
 
 export function MostrarMas({

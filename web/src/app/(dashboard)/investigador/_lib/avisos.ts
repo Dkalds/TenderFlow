@@ -61,6 +61,12 @@ export function textoAviso({ tipo, n, de }: Aviso, salida: SalidaFicha): string 
       return `${contratos(n)} no ${uno ? "declara" : "declaran"} su presupuesto sin IVA y no ${uno ? "suma" : "suman"}.`;
     case "duracion_desconocida":
       return `${contratos(n)} ${uno ? "cumple" : "cumplen"} lo demás, pero no ${uno ? "publica" : "publican"} cuánto ${uno ? "dura" : "duran"}.`;
+    case "pyme_desconocida":
+      return `${contratos(n)} ${uno ? "cumple" : "cumplen"} lo demás, pero no ${uno ? "publica" : "publican"} si lo ganó una pyme.`;
+    case "desierta_desconocida":
+      return `${contratos(n)} ${uno ? "cumple" : "cumplen"} lo demás, pero no consta si ${uno ? "quedó desierto" : "quedaron desiertos"}.`;
+    case "desierta_en_parte":
+      return `No se ${uno ? "cuenta" : "cuentan"} ${contratos(n)} con algún lote desierto y otro adjudicado.`;
   }
 }
 

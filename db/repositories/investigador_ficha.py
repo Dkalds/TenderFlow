@@ -29,6 +29,7 @@ from db.sql_fragments import (
     columna_nucleo_sql,
     dia_plazo_sql,
     empresa_key_sql,
+    es_ute_sql,
     exclude_duplicados_presentacion_sql,
     exclude_duplicados_sql,
     fold_expr,
@@ -55,6 +56,7 @@ from shared.dto import (
     RepartoSector,
     ResumenRanking,
     TarifaLeida,
+    TipoAviso,
 )
 from shared.estados import abierta_sql
 from shared.geo import PROVINCIAS
@@ -67,6 +69,7 @@ _MAX_DUDOSOS = 20
 _MAX_CERCANOS = 5
 _MAX_RANKING = 20
 _ESTADOS = {"en_evaluacion": ("EV",), "adjudicada": ("ADJ", "RES", "EJEC"), "anulada": ("ANUL",)}
+_CON_GANADOR_SQL = "EXISTS (SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id = l.id_externo)"
 
 _PRESUPUESTO_SQL = (
     "CASE WHEN COALESCE(l.importe_tipo, '') <> 'con_iva' "
@@ -218,12 +221,24 @@ def _en_nombres_de_empresa(contiene: Callable[[str], str]) -> str:
     )
 
 
+def _adjudicadas_a_empresa(contiene: Callable[[str], str]) -> str:
+    """Lo mismo, para buscar en toda la tabla en vez de mirar las de un contrato."""
+    # Unidas por lo mismo que las de organismo: con el OR, Postgres cree que casa la mitad de
+    # las adjudicaciones y lee todos los contratos (10,8 s en producción, 2027-01-01). Para
+    # las de un contrato es al revés: la unión se recalcularía en cada uno.
+    return (
+        f"SELECT x.id FROM adjudicaciones x WHERE {contiene('x.nombre')} UNION ALL "
+        "SELECT x.id FROM adjudicaciones x WHERE x.empresa_id IN "
+        f"(SELECT e.empresa_id FROM empresas e WHERE {contiene('e.nombre_canonico')})"
+    )
+
+
 def nombres_sin_resolver(ficha: Ficha) -> list[str]:
     """Los nombres pedidos que no están en ningún contrato, en el orden de la ficha."""
     consultas: list[tuple[str, str, list[object]]] = []
     for nombre in ficha.empresas:
-        donde, params = _alguno([nombre], _patrones_empresa, _en_nombres_de_empresa)
-        consultas.append((nombre, f"(SELECT 1 FROM adjudicaciones a WHERE {donde})", params))
+        ids, params = _alguno([nombre], _patrones_empresa, _adjudicadas_a_empresa)
+        consultas.append((nombre, ids, params))
     for nombre in (*ficha.organos, *ficha.organos_excluir):
         ids, params = _alguno([nombre], _patrones_organo, _en_organo_o_cadena)
         consultas.append((nombre, ids, params))
@@ -309,6 +324,9 @@ def _del_contrato(ficha: Ficha, hoy: date) -> _Filtros:
     if ficha.situacion == "admite_ofertas":
         f.y(abierta_sql("l.estado"))
         f.y(plazo_vivo_sql("l.fecha_limite", "%s"), hoy.isoformat())
+    elif ficha.situacion == "desierta":
+        # Entera: con un lote desierto y otro adjudicado hay contrato, y va en su aviso.
+        f.y(f"l.algun_lote_desierto AND NOT {_CON_GANADOR_SQL}")
     elif ficha.situacion:
         f.y("l.estado = ANY(%s)", list(_ESTADOS[ficha.situacion]))
     f.euros(f"({_PRESUPUESTO_SQL})", ficha.presupuesto_min, ficha.presupuesto_max)
@@ -381,12 +399,24 @@ def _lugar(f: _Filtros, ficha: Ficha) -> None:
         f.clausulas.append("(" + " OR ".join(casos) + ")")
 
 
-def _de_la_adjudicacion(ficha: Ficha) -> _Filtros:
-    """Lo que tiene que cumplir **una misma** adjudicación (alias ``a`` y ``l``)."""
+def _de_la_adjudicacion(ficha: Ficha, *, entre_todas: bool = False) -> _Filtros:
+    """Lo que tiene que cumplir **una misma** adjudicación (alias ``a`` y ``l``).
+
+    ``entre_todas`` es para buscarla en la tabla entera; sin él, para mirar las de un contrato.
+    """
     f = _Filtros()
-    if ficha.empresas:
+    if ficha.empresas and entre_todas:
+        ids, params = _alguno(
+            ficha.empresas, _patrones_empresa, _adjudicadas_a_empresa, " UNION ALL "
+        )
+        f.y(f"a.id IN {ids}", *params)
+    elif ficha.empresas:
         donde, params = _alguno(ficha.empresas, _patrones_empresa, _en_nombres_de_empresa)
         f.y(donde, *params)
+    if ficha.adjudicataria == "ute":
+        f.y(f"a.empresa_id IN (SELECT e.empresa_id FROM empresas e WHERE {es_ute_sql('e')})")
+    elif ficha.adjudicataria == "pyme":
+        f.y("a.es_pyme = 1")
     f.euros("a.importe_adjudicado", ficha.adjudicado_min, ficha.adjudicado_max)
     f.dias("a.fecha_adjudicacion", ficha.adjudicada_desde, ficha.adjudicada_hasta)
     f.rango("a.n_ofertas_recibidas", ficha.ofertas_min, ficha.ofertas_max)
@@ -418,6 +448,7 @@ def _base(
     *,
     aun_sin_baja: bool = False,
     mide: _Expresion | None = None,
+    ademas: _Expresion | None = None,
 ) -> _Expresion:
     """``WITH`` que acaba en ``base``, con una fila por contrato que cumple la ficha.
 
@@ -427,19 +458,23 @@ def _base(
     ``por_lote`` trae la de cada lote y su ``distancia`` a los límites. Con ``orden`` por
     ``distancia`` los límites de la baja no filtran, solo miden lo que falta; y con
     ``aun_sin_baja`` tampoco se exige tenerla. ``mide`` son las adjudicaciones en las que se
-    mide, si no son todas las que cumplen la ficha.
+    mide, si no son todas las que cumplen la ficha. ``ademas`` es una condición sobre ``l``
+    que la ficha no sabe decir.
     """
     f = _del_contrato(ficha, hoy)
+    if ademas:
+        f.y(ademas.sql, *ademas.params)
     adjudicacion = _de_la_adjudicacion(ficha)
     mide = mide or _Expresion(adjudicacion.sql, adjudicacion.params)
     exige_baja = _exige_baja(ficha) and not aun_sin_baja
     if exige_baja:
         f.y("COALESCE(l.estado, '') <> 'AGR'")
     if adjudicacion.clausulas or exige_baja:
+        alguna = _de_la_adjudicacion(ficha, entre_todas=True)
         f.y(
             "EXISTS (SELECT 1 FROM adjudicaciones a "
-            f"WHERE a.licitacion_id = l.id_externo AND {adjudicacion.sql})",
-            *adjudicacion.params,
+            f"WHERE a.licitacion_id = l.id_externo AND {alguna.sql})",
+            *alguna.params,
         )
 
     posible, params_posible = "FALSE", list[object]()
@@ -535,7 +570,15 @@ class _Fila(NamedTuple):
     baja_duda: Duda | None
 
 
-def listado(ficha: Ficha, firmes: Firmes, *, hoy: date, limite: int, desde: int) -> Listado:
+def listado(
+    ficha: Ficha,
+    firmes: Firmes,
+    *,
+    hoy: date,
+    limite: int,
+    desde: int,
+    max_dudosos: int = _MAX_DUDOSOS,
+) -> Listado:
     expresion, orden = _orden(ficha, hoy)
     base = _base(ficha, firmes, hoy, expresion)
     pagina = (
@@ -565,7 +608,7 @@ def listado(ficha: Ficha, firmes: Firmes, *, hoy: date, limite: int, desde: int)
                 limite,
                 desde,
                 *orden.params,
-                0 if desde else _MAX_DUDOSOS,
+                0 if desde else max_dudosos,
                 0,
             ],
         ).fetchall()
@@ -629,21 +672,45 @@ def cercanos(ficha: Ficha, firmes: Firmes, *, hoy: date) -> list[ContratoEncontr
     return _detalle([_Fila(*fila) for fila in filas], sin, tarifa_de=ficha)
 
 
-def sin_duracion(ficha: Ficha, firmes: Firmes, *, hoy: date) -> list[AvisoInvestigador]:
-    """Cuántos cumplen lo demás y no publican cuánto duran, si se pide una duración."""
-    if ficha.duracion_min is None and ficha.duracion_max is None:
-        return []
-    quitada = {"duracion_min": None, "duracion_max": None, "orden": "recientes"}
-    base = _base(ficha.model_copy(update=quitada), firmes, hoy, _Expresion("NULL"))
-    with connect_read() as c:
-        fila = c.execute(
-            f"{base.sql} SELECT count(*) FROM base b JOIN candidatos l ON l.id_externo = b.id "
-            "WHERE b.clasificado AND b.con_baja AND NOT b.posible AND NOT b.pendiente "
-            f"AND {DURACION_MESES_SQL} IS NULL",
-            base.params,
-        ).fetchone()
-    n = int(fila[0]) if fila else 0
-    return [AvisoInvestigador(tipo="duracion_desconocida", n=n)] if n else []
+def casi_cumplen(ficha: Ficha, firmes: Firmes, *, hoy: date) -> list[AvisoInvestigador]:
+    """Cuántos cumplen lo demás y no publican lo que se pide de su duración, de su ganadora o
+    de si quedaron desiertos. De estos últimos, también los que lo están solo en parte."""
+    casos: list[tuple[TipoAviso, Ficha, _Expresion]] = []
+    if ficha.duracion_min is not None or ficha.duracion_max is not None:
+        sin = ficha.model_copy(update={"duracion_min": None, "duracion_max": None})
+        casos.append(("duracion_desconocida", sin, _Expresion(f"{DURACION_MESES_SQL} IS NULL")))
+    if ficha.adjudicataria == "pyme":
+        sin = ficha.model_copy(update={"adjudicataria": None})
+        adj = _de_la_adjudicacion(sin)
+        no_consta = (
+            "(SELECT bool_or(a.es_pyme IS NULL) AND bool_and(COALESCE(a.es_pyme, 0) <> 1) "
+            f"FROM adjudicaciones a WHERE a.licitacion_id = l.id_externo AND {adj.sql})"
+        )
+        casos.append(("pyme_desconocida", sin, _Expresion(no_consta, adj.params)))
+    if ficha.situacion == "desierta":
+        sin = ficha.model_copy(update={"situacion": None})
+        en_parte = _Expresion(f"l.algun_lote_desierto AND {_CON_GANADOR_SQL}")
+        resueltos = [*_ESTADOS["adjudicada"], *_ESTADOS["anulada"]]
+        no_consta = (
+            f"l.algun_lote_desierto IS NULL AND l.estado = ANY(%s) AND NOT {_CON_GANADOR_SQL}"
+        )
+        casos += [
+            ("desierta_en_parte", sin, en_parte),
+            ("desierta_desconocida", sin, _Expresion(no_consta, [resueltos])),
+        ]
+    avisos = []
+    for tipo, sin, ademas in casos:
+        sin = sin.model_copy(update={"orden": "recientes"})
+        base = _base(sin, firmes, hoy, _Expresion("NULL"), ademas=ademas)
+        with connect_read() as c:
+            fila = c.execute(
+                f"{base.sql} SELECT count(*) FROM base "
+                "WHERE clasificado AND con_baja AND NOT posible AND NOT pendiente",
+                base.params,
+            ).fetchone()
+        if fila and fila[0]:
+            avisos.append(AvisoInvestigador(tipo=tipo, n=int(fila[0])))
+    return avisos
 
 
 # ── Rankings y cifras ────────────────────────────────────────────────────

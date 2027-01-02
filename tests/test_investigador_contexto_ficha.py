@@ -131,6 +131,15 @@ class TestLasCuentasCuadran:
         assert "- Contratos que lo cumplen: 1" in cifras
         assert "- 1 cumplen lo demás y no publican cuánto duran" in cifras
 
+    def test_dice_cuantos_no_publican_si_gano_una_pyme(self):
+        for id_, es_pyme in (("si", 1), ("no", 0), ("no-lo-dice", None)):
+            sap(id_, adjudicaciones=[{"importe_adjudicado": 100.0, "es_pyme": es_pyme}])
+        docs, cifras = _contexto(tecnologias=["SAP"], adjudicataria="pyme")
+
+        assert [d["id_externo"] for d in docs] == ["si"]
+        assert cifras[0].endswith("tecnología SAP; la adjudicataria es una pyme")
+        assert "- 1 cumplen lo demás y no publican si su adjudicataria es una pyme" in cifras
+
     def test_dice_el_nombre_que_no_encuentra(self):
         sap("uno", organo_contratacion="INTA")
         _, cifras = _contexto(organos=["INTA", "Nadie"])

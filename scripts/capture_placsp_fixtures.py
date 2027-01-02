@@ -146,6 +146,10 @@ def _con_documentos(entry: Any, p: Any) -> bool:
     return len({d.tipo for d in p.documentos}) >= 3
 
 
+def _lote_desierto(entry: Any, p: Any) -> bool:
+    return bool(p.licitacion.algun_lote_desierto)
+
+
 def _adjudicacion_pyme(entry: Any, p: Any) -> bool:
     return bool(_x(entry, ".//cbc:SMEAwardedIndicator"))
 
@@ -229,6 +233,7 @@ _CASOS: dict[str, Selector] = {
     "fuera_universo": _fuera_universo,
     "hora_local": _hora_local,
     "importe_total_amount": _importe_total_amount,
+    "lote_desierto": _lote_desierto,
     "lotes_heredan": _lotes_heredan,
     "lotes_repiten_presupuesto": _lotes_repiten_presupuesto,
     "multilote": _es_multilote,

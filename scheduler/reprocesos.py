@@ -653,7 +653,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
     ),
     Reproceso(
         nombre="relectura-placsp",
-        version=2,
+        version=3,
         hecha_al_estrenar=0,
         trozo=_relectura_placsp,
         regla=(),
@@ -663,7 +663,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
     ),
     Reproceso(
         nombre="relectura-pscp",
-        version=2,
+        version=3,
         hecha_al_estrenar=0,
         trozo=_relectura_pscp,
         regla=(),

@@ -36,6 +36,7 @@ _FILTROS: dict[str, tuple[str, str]] = {
     "ministerio": ("ministerio", ""),
     "sector": ("sector del comprador:", ""),
     "empresas": ("empresa adjudicataria", ""),
+    "adjudicataria": ("la adjudicataria es una", ""),
     "ccaa": ("comunidad autónoma", ""),
     "provincia": ("provincia", ""),
     "procedimiento": ("procedimiento", ""),
@@ -79,6 +80,9 @@ _AVISOS: dict[str, str] = {
     "sin_fecha": "no tienen fecha y no salen en ningún año",
     "presupuesto_no_declarado": "no declaran su presupuesto sin IVA y no suman",
     "duracion_desconocida": "cumplen lo demás y no publican cuánto duran",
+    "pyme_desconocida": "cumplen lo demás y no publican si su adjudicataria es una pyme",
+    "desierta_desconocida": "cumplen lo demás y no consta si quedaron desiertos",
+    "desierta_en_parte": "tienen algún lote desierto y otro adjudicado, y no se cuentan",
 }
 
 
@@ -112,7 +116,7 @@ def contexto_de_ficha(
     else:
         medidas, avisos = _medir(ficha, firmes, hoy)
         lineas += medidas
-    avisos = [*avisos, *repo.sin_duracion(ficha, firmes, hoy=hoy)]
+    avisos = [*avisos, *repo.casi_cumplen(ficha, firmes, hoy=hoy)]
     lineas += [f"- {_aviso(a, en_lista=ficha.salida == 'listado')}" for a in avisos]
     if sin_resolver := repo.nombres_sin_resolver(ficha):
         lineas.append(f"- No aparecen en ningún contrato: {', '.join(sin_resolver)}")

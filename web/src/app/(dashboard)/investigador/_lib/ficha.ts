@@ -34,6 +34,7 @@ const TIPO: Record<Campo, "lista" | "number" | "string" | "boolean"> = {
   ministerio: "string",
   sector: "string",
   situacion: "string",
+  adjudicataria: "string",
   presupuesto_min: "number",
   presupuesto_max: "number",
   adjudicado_min: "number",
@@ -88,7 +89,13 @@ const SITUACION: Record<NonNullable<Schemas["Ficha"]["situacion"]>, string> = {
   admite_ofertas: "Admiten ofertas",
   en_evaluacion: "En evaluación",
   adjudicada: "Adjudicados",
+  desierta: "Desiertos",
   anulada: "Anulados",
+};
+
+const ADJUDICATARIA: Record<NonNullable<Schemas["Ficha"]["adjudicataria"]>, string> = {
+  ute: "Ganados por una UTE",
+  pyme: "Ganados por pymes",
 };
 
 /** Un filtro de la ficha: qué dice, y los campos que se van con su «×». */
@@ -155,6 +162,7 @@ export function chipsDeFicha(f: Ficha, etiquetaProcedimiento: (codigo: string) =
     [conRotulo("Organismo", o(f.organos)), "organos"],
     [conRotulo("Excepto", (f.organos_excluir ?? []).join(", ")), "organos_excluir"],
     [conRotulo("Ganados por", o(f.empresas)), "empresas"],
+    [f.adjudicataria && enPalabras(ADJUDICATARIA, f.adjudicataria), "adjudicataria"],
     // Comunidad y provincia son alternativas para la API: un solo filtro de lugar.
     [o([...(f.ccaa ?? []), ...(f.provincia ?? [])]), "ccaa", "provincia"],
     [f.situacion && enPalabras(SITUACION, f.situacion), "situacion"],

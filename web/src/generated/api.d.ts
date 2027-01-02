@@ -2947,6 +2947,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/investigador/exportar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * El CSV de los contratos que cumplen una ficha, y de los dudosos
+         * @description Todos, no solo los de la pantalla. Sin IA.
+         */
+        post: operations["exportar_api_v1_investigador_exportar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/investigador/preguntar": {
         parameters: {
             query?: never;
@@ -8643,7 +8663,7 @@ export interface components {
              * Tipo
              * @enum {string}
              */
-            tipo: "organismos_sin_clasificar" | "tecnologia_posible" | "baja_no_calculable" | "baja_dudosa" | "avisos_agregados" | "pliegos_leidos" | "posibles_repetidos" | "sin_fecha" | "presupuesto_no_declarado" | "duracion_desconocida";
+            tipo: "organismos_sin_clasificar" | "tecnologia_posible" | "baja_no_calculable" | "baja_dudosa" | "avisos_agregados" | "pliegos_leidos" | "posibles_repetidos" | "sin_fecha" | "presupuesto_no_declarado" | "duracion_desconocida" | "pyme_desconocida" | "desierta_desconocida" | "desierta_en_parte";
         };
         /**
          * AvisoRepasado
@@ -13512,6 +13532,11 @@ export interface components {
              */
             adjudicado_min?: number | null;
             /**
+             * Adjudicataria
+             * @description Qué es la ganadora. ute: una unión temporal de empresas. pyme: una pequeña o mediana empresa. Para las que no lo son no hay valor: déjalo vacío.
+             */
+            adjudicataria?: ("ute" | "pyme") | null;
+            /**
              * Baja Max
              * @description Baja máxima en porcentaje.
              */
@@ -13668,9 +13693,9 @@ export interface components {
             sector?: ("administracion_general" | "defensa" | "seguridad" | "economia" | "medio_ambiente" | "vivienda" | "sanidad" | "cultura" | "educacion" | "proteccion_social" | "transporte" | "energia" | "correos" | "agua") | null;
             /**
              * Situacion
-             * @description admite_ofertas: plazo abierto hoy. en_evaluacion: el anuncio dice que se están valorando las ofertas. adjudicada: ya tiene ganador. anulada: desistida o anulada; no tiene fecha de adjudicación.
+             * @description admite_ofertas: plazo abierto hoy. en_evaluacion: el anuncio dice que se están valorando las ofertas. adjudicada: ya tiene ganador. desierta: se resolvió sin que nadie se la llevara. anulada: desistida o anulada. Estas dos no tienen fecha de adjudicación: sus fechas son las de publicación.
              */
-            situacion?: ("admite_ofertas" | "en_evaluacion" | "adjudicada" | "anulada") | null;
+            situacion?: ("admite_ofertas" | "en_evaluacion" | "adjudicada" | "desierta" | "anulada") | null;
             /**
              * Tarifa Max
              * @description Tarifa por hora: hasta.
@@ -32967,6 +32992,91 @@ export interface operations {
             };
             /** @description Sin membresía en la organización pedida */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La consulta tardó demasiado */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    exportar_api_v1_investigador_exportar_post: {
+        parameters: {
+            query?: {
+                /** @description Organización activa; por defecto la personal del usuario. */
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Ficha"];
+            };
+        };
+        responses: {
+            /** @description Hasta 10.000 contratos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
+                };
+            };
+            /** @description Autenticación inválida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Sin membresía en la organización pedida */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Las preguntas no están encendidas para esta cuenta */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

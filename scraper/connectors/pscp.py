@@ -142,6 +142,7 @@ _FIELD_CANDIDATES: dict[str, tuple[str, ...]] = {
     "duracion": ("durada_contracte",),
     "lote": ("numero_lot",),
     "fondos": ("tipus_financament",),
+    "resultado": ("resultat",),
 }
 
 #: ``tipus_financament``, varios separados por ``||``, → ``FundingProgramCode``. Son los
@@ -462,6 +463,15 @@ def adscripcion_de_registro(record: dict[str, object], visto_en: str) -> FilaAds
         sector=sector_de(nombre, cadena, ()),
         visto_en=visto_en,
     )
+
+
+def _desierto(resultado: str | None, *, de_un_lote: bool) -> bool | None:
+    """``resultat`` para ``algun_lote_desierto``. Un lote con ganador no habla de los demás."""
+    if resultado is None:
+        return None
+    if resultado.casefold() == "desert":
+        return True
+    return None if de_un_lote else False
 
 
 def _fase_to_estado(fase: str | None) -> str | None:
@@ -833,6 +843,7 @@ class PscpConnector:
 
         nuts = (_text(record, "nuts") or _NUTS_CATALUNYA).upper()
         ccaa = nuts_to_ccaa(nuts) or nuts_to_ccaa(_NUTS_CATALUNYA)
+        lote_crudo = _text(record, "lote")
 
         lic = Licitacion(
             id_externo=f"{SOURCE_ID}:{raw.natural_id}",
@@ -865,11 +876,11 @@ class PscpConnector:
             procedimiento=codigo_procedimiento(_text(record, "procedimiento")),
             tramitacion=_TRAMITACION.get((_text(record, "tramitacion") or "").casefold()),
             fondos_codigos=_fondos(record),
+            algun_lote_desierto=_desierto(_text(record, "resultado"), de_un_lote=bool(lote_crudo)),
             **_vigencia(record),
             fuente=SOURCE_ID,
         )
 
-        lote_crudo = _text(record, "lote")
         lote_numero = (
             re.sub(r"^(?:lote|lot)\s*", "", lote_crudo, flags=re.IGNORECASE).strip() or None
             if lote_crudo

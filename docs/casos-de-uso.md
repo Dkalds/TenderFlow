@@ -523,8 +523,12 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   llega de cada cifra a sus contratos. Una pregunta que ya dice qué contratos
   busca no hereda los filtros de la anterior. Lo dudoso va aparte y con su
   motivo. Si no quiere que la IA lea la frase, la busca como palabras.
-- Si la frase pide algo que los filtros no miran (una certificación, si son
-  pymes), lo lee encima de la respuesta: lo que ve no lo tiene en cuenta.
+- Pregunta por lo que ganó una UTE o una pyme y por lo que quedó desierto. Cuando
+  el anuncio no lo dice, ve cuántos contratos se quedan fuera por eso.
+- Si la frase pide algo que los filtros no miran (una certificación, una
+  subcontratación), lo lee encima de la respuesta: lo que ve no lo tiene en cuenta.
+- Descarga en CSV todos los contratos de la respuesta (hasta 10.000), no solo los
+  que ve, con los dudosos señalados y su motivo.
 - Crea una alerta con los filtros de la respuesta, también si hoy no hay ningún
   contrato. Antes de crearla ve cuáles no guarda la regla.
 - Pregunta al asistente por esos mismos contratos, sin marcarlos: sus cifras son

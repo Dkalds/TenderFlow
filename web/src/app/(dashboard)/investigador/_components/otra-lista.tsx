@@ -43,7 +43,8 @@ export function OtraLista({
         ficha={pedida}
         corregir={(nueva) => setOrden(nueva.orden)}
         ordenable={Math.max(total, dudosos.length) > 1}
-        contratos={[...contratos, ...dudosos]}
+        respondida={pedida}
+        encontrados={total + totalDudosos}
       />
       {accion}
     </>

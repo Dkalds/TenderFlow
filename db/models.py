@@ -28,6 +28,7 @@ Patrón de uso::
 from __future__ import annotations
 
 from sqlalchemy import (
+    Boolean,
     Column,
     DateTime,
     Float,
@@ -101,6 +102,8 @@ licitaciones = Table(
     Column("fondos_programa", Text),
     # v254_pago_y_subcontratacion: lo que dice el anuncio, tal cual.
     Column("subcontratacion", Text),
+    # v259: NULL = la fuente no lo dice, o se leyó antes de guardarlo.
+    Column("algun_lote_desierto", Boolean),
     # v133_nucleo_tipado_sombra (T2): sombras tipadas. Nadie proyecta la tabla
     # entera con `select(licitaciones)`; están aquí para que el listado y el
     # cursor filtren y ordenen por ellas vía `db.sql_fragments.columna_nucleo`

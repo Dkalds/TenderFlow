@@ -27,6 +27,8 @@ _HEAVY_ENDPOINT_LIMITS: dict[str, int] = {
     "/api/v1/investigador/preguntar": 30,
     # El dibujo de cada respuesta, con hasta 13 consultas sobre el corpus.
     "/api/v1/investigador/criba": 30,
+    # Como `/exports/download`: hasta 10.000 filas de una vez.
+    "/api/v1/investigador/exportar": 10,
     "/api/v1/ask": 10,
     "/api/v1/ask/models": 30,
     # Preview de una regla de watchlist: cuenta y puntúa sobre el corpus con

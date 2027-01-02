@@ -384,6 +384,9 @@ class Licitacion:
     #: Lo que el anuncio dice sobre subcontratar (v254): el porcentaje, si lo trae,
     #: y su texto. Solo lo lee el parser CODICE.
     subcontratacion: str | None = None
+    #: Algún lote quedó desierto (v259); ``False``, se leyó el resultado y ninguno.
+    #: ``None`` = la fuente no lo dice, o aún no hay resultado.
+    algun_lote_desierto: bool | None = None
     # Fuente de ingesta (ADR-009): 'placsp', 'ted', 'pscp'… Las fuentes
     # nuevas namespacean ademas su id_externo como "{fuente}:{id_natural}".
     fuente: str = "placsp"
@@ -516,6 +519,9 @@ _LIC_COALESCE_UPDATE_FIELDS = frozenset(
         "fondos_codigos",
         # `subcontratacion` (v254): cuelga de `cac:TenderingTerms`, como el peso del precio.
         "subcontratacion",
+        # `algun_lote_desierto` (v259): PSCP llega por lotes, y uno adjudicado no dice
+        # que los demás no quedaran desiertos.
+        "algun_lote_desierto",
         # ── Linaje de inclusión ──
         "filter_version",
         "classifier_model_version",

@@ -24,6 +24,11 @@ OTRA_MEDIA = (
 )
 #: Cómo se nombra un CPV. Con «código» o «grupo» basta el número.
 CPV = r"(?:cpvs?|(?:codigos?|grupos?|division(?:es)?) (?:de )?\d{2,8})"
+_UTE = r"(?:utes?|union(?:es)? temporal(?:es)?)"
+_PYME = r"(?:(?:micro)?pymes?|start-? ?ups?|(?:pequen|median)as? (?:y medianas? )?empresas?)"
+#: «Para pymes» no es ganados por ellas, y «que no sean pymes» no tiene valor en la ficha.
+_NO_GANADORA = r"(?:para|(?:no|ni|sin|excepto|menos|salvo)(?: \w+){0,3}?)(?: (?:las?|unas?))?"
+NO_ES_LA_GANADORA = rf"{_NO_GANADORA} (?:{_UTE}|{_PYME})"
 #: «Quita el filtro del 72»: que la ficha no lo lleve es lo que se pide.
 _QUITADO = re.compile(
     r"\b(?:quit\w+|elimin\w+|borr\w+|sin) (?:el |la |ese |esa )?"
@@ -61,12 +66,10 @@ _CONDICIONES: tuple[tuple[SinCubrir, str, Callable[[Ficha], bool]], ...] = (
         r"(?:con|cumpl\w+(?: con)?) (?:el )?ens|clasificacion (?:empresarial|de contratista)",
         _nunca,
     ),
-    ("ute", r"utes?|union(?:es)? temporal(?:es)?", _nunca),
-    (
-        "pymes",
-        r"(?:micro)?pymes?|start-? ?ups?|(?:pequen|median)as? (?:y medianas? )?empresas?",
-        _nunca,
-    ),
+    ("ute", _UTE, lambda ficha: ficha.adjudicataria == "ute"),
+    ("ute", f"{_NO_GANADORA} {_UTE}", _nunca),
+    ("pymes", _PYME, lambda ficha: ficha.adjudicataria == "pyme"),
+    ("pymes", f"{_NO_GANADORA} {_PYME}", _nunca),
     ("lotes", r"lotes?", _nunca),
     (
         "competidores",
@@ -103,7 +106,7 @@ _CONDICIONES: tuple[tuple[SinCubrir, str, Callable[[Ficha], bool]], ...] = (
         _nunca,
     ),
     ("subcontratacion", r"subcontrat\w+", _nunca),
-    ("desiertas", r"desiert[oa]s?", _nunca),
+    ("desiertas", r"desiert[oa]s?", lambda ficha: ficha.situacion == "desierta"),
     ("duracion", r"(?<!\ba )dur(?:an?|en?|acion|ado|aron)|plurianual(?:es)?", _con_duracion),
     (
         "duracion",

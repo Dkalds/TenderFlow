@@ -43,7 +43,7 @@ Sector = Literal[
     "correos",
     "agua",
 ]
-Situacion = Literal["admite_ofertas", "en_evaluacion", "adjudicada", "anulada"]
+Situacion = Literal["admite_ofertas", "en_evaluacion", "adjudicada", "desierta", "anulada"]
 SalidaFicha = Literal[
     "listado",
     "ranking_empresas",
@@ -150,6 +150,13 @@ class Ficha(BaseModel):
         default=(),
         description="Empresa adjudicataria, por la parte de su nombre que la distingue.",
     )
+    adjudicataria: Literal["ute", "pyme"] | None = Field(
+        default=None,
+        description=(
+            "Qué es la ganadora. ute: una unión temporal de empresas. pyme: una pequeña o "
+            "mediana empresa. Para las que no lo son no hay valor: déjalo vacío."
+        ),
+    )
     ccaa: Annotated[tuple[_Comunidad, ...], Field(max_length=20)] = Field(
         default=(),
         description=(
@@ -170,8 +177,9 @@ class Ficha(BaseModel):
         description=(
             "admite_ofertas: plazo abierto hoy. en_evaluacion: el anuncio dice que se "
             "están valorando las ofertas. "
-            "adjudicada: ya tiene ganador. anulada: desistida o anulada; no tiene fecha de "
-            "adjudicación."
+            "adjudicada: ya tiene ganador. desierta: se resolvió sin que nadie se la llevara. "
+            "anulada: desistida o anulada. Estas dos no tienen fecha de adjudicación: sus "
+            "fechas son las de publicación."
         ),
     )
     presupuesto_min: _Euros | None = Field(
@@ -372,21 +380,27 @@ class Cifra(BaseModel):
     contratos: int
 
 
+TipoAviso = Literal[
+    "organismos_sin_clasificar",
+    "tecnologia_posible",
+    "baja_no_calculable",
+    "baja_dudosa",
+    "avisos_agregados",
+    "pliegos_leidos",
+    "posibles_repetidos",
+    "sin_fecha",
+    "presupuesto_no_declarado",
+    "duracion_desconocida",
+    "pyme_desconocida",
+    "desierta_desconocida",
+    "desierta_en_parte",
+]
+
+
 class AvisoInvestigador(BaseModel):
     """Lo que la respuesta no cubre, siempre con un número."""
 
-    tipo: Literal[
-        "organismos_sin_clasificar",
-        "tecnologia_posible",
-        "baja_no_calculable",
-        "baja_dudosa",
-        "avisos_agregados",
-        "pliegos_leidos",
-        "posibles_repetidos",
-        "sin_fecha",
-        "presupuesto_no_declarado",
-        "duracion_desconocida",
-    ]
+    tipo: TipoAviso
     n: int
     de: int | None = None
 
