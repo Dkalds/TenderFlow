@@ -592,7 +592,7 @@ busca con `git grep` de su constante. Un tipo fuera del catálogo se registra ig
 | `webhook.*` | `created`, `updated`, `deleted`, `secret_rotated`, `redelivered` |
 | configuración | `feature_flag.set`, `tecnologias_keyword.{added,removed,seeded}`, `empresa.review_resolved`, `dedupe.review_resolved`, `organo.review_resolved`, `reporte_dato.review_resolved`, `model.activated` |
 | operación | `dlq.requeued`, `dlq.discarded`, `audit_chain.acknowledged`, `task.launched` (qué tarea automática lanzó a mano un administrador, con `resource=workflow:<fichero>`) |
-| producto | `feedback.submitted`, `pursuit.weights_proposal_applied`, `go_no_go.weights_updated`, `pursuit_attachment.indexing_changed` (quién permitió o no que un adjunto se cite; [ADR-040](adr/ADR-040-memoria-de-la-organizacion.md)) |
+| producto | `feedback.submitted`, `pursuit.weights_proposal_applied`, `pursuit.imported` (cuántas ofertas pasadas se importaron de una hoja, con `resource=org:<id>`; nunca lo que decía), `go_no_go.weights_updated`, `pursuit_attachment.indexing_changed` (quién permitió o no que un adjunto se cite; [ADR-040](adr/ADR-040-memoria-de-la-organizacion.md)) |
 | `watchlist_rule.*` | `created`, `updated`, `deleted`, `paused_all` (la baja del enlace del correo, sin recurso) |
 
 Reglas del rastro:

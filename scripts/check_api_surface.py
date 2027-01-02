@@ -456,6 +456,16 @@ NUEVAS: dict[str, str] = {
         "organización es lo que toca justo cuando quien la creó ya no está."
     ),
     # ── Equipo: personas, alcance y método (CU-06, CU-12, CU-41) ────────────
+    "POST /api/v1/pursuits/historico": (
+        "Se miró POST /pursuits, que abre una oferta viva: nace sin decidir, avisa al equipo y "
+        "crea las tareas de la plantilla. Pasarle dos mil ofertas cerradas mandaría dos mil "
+        "avisos, y no sabe enseñar antes qué fila casa con qué expediente (CU-59)."
+    ),
+    "POST /api/v1/pursuits/historico/lectura": (
+        "Se miró POST /organizations/{id}/documentos/lectura, que lee un certificado en PDF y "
+        "devuelve su tipo y su caducidad. Aquí el fichero es una hoja de cálculo y lo que "
+        "vuelve son sus filas, para decir qué columna es cada dato antes de revisarlas."
+    ),
     "GET /api/v1/pursuits/pulso": (
         "Se miró GET /pursuits/direccion/carga, que es de owner y admin y no dice qué "
         "tareas, y GET /pursuits/actividad, que es una lista por fecha cortada por página: no "

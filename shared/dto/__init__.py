@@ -53,6 +53,7 @@ parche para eso; el paquete las sustituye:
 - ``marcos``: acuerdos marco y SDA en la ficha.
 - ``modificaciones``: modificaciones de contrato publicadas, en la ficha.
 - ``obligaciones``: obligaciones de un contrato ganado y sus revisiones.
+- ``historico``: importar las ofertas de años anteriores desde una hoja.
 
 Este ``__init__`` re-exporta todo lo público, así que **se importa siempre del
 paquete** (``from shared.dto import X``) y nunca del submódulo: dónde vive un
@@ -75,6 +76,7 @@ from shared.dto.cuentas import *  # noqa: F403
 from shared.dto.errores import *  # noqa: F403
 from shared.dto.filtros import *  # noqa: F403
 from shared.dto.genericos import *  # noqa: F403
+from shared.dto.historico import *  # noqa: F403
 from shared.dto.investigador import *  # noqa: F403
 from shared.dto.jobs import *  # noqa: F403
 from shared.dto.marcos import *  # noqa: F403

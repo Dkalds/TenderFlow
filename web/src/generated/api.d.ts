@@ -6098,6 +6098,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pursuits/historico": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Historico
+         * @description Dice qué pasaría con cada oferta y, con `confirmar`, la importa.
+         *
+         *     Cada fila se empareja con un expediente publicado, por su enlace o por su número
+         *     junto con el órgano. Si casan varios vuelven en `candidatos`, y el elegido se manda
+         *     en `licitacion_id`. Lo que no casa con ninguno no se importa.
+         *
+         *     Repetirla no duplica ni cambia lo que el equipo ya tenga. No manda avisos, correos
+         *     ni webhooks, y queda en el registro de cambios de la organización.
+         */
+        post: operations["post_historico_api_v1_pursuits_historico_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pursuits/historico/lectura": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Historico Lectura
+         * @description Lee un .xlsx o un .csv y dice qué columna parece ser cada dato. **No guarda nada.**
+         *
+         *     El fichero viaja como cuerpo de la petición. Las filas vuelven tal como están
+         *     escritas: qué significan se decide en `POST /pursuits/historico`.
+         */
+        post: operations["post_historico_lectura_api_v1_pursuits_historico_lectura_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pursuits/metrics": {
         parameters: {
             query?: never;
@@ -13036,6 +13086,22 @@ export interface components {
             p75: string;
         };
         /**
+         * ExpedienteHistorico
+         * @description Un expediente de Outvey con el que casa una fila.
+         */
+        ExpedienteHistorico: {
+            /** Expediente */
+            expediente: string;
+            /** Fecha Publicacion */
+            fecha_publicacion?: string | null;
+            /** Licitacion Id */
+            licitacion_id: string;
+            /** Organo */
+            organo?: string | null;
+            /** Titulo */
+            titulo?: string | null;
+        };
+        /**
          * FactItem
          * @description Hecho textual con confianza y una o más citas.
          */
@@ -13531,6 +13597,76 @@ export interface components {
             vacia_en_todos: boolean;
         };
         /**
+         * FilaHistorico
+         * @description Una fila de la hoja con cada columna en su sitio, tal como está escrita.
+         */
+        FilaHistorico: {
+            /**
+             * Enlace
+             * @default
+             */
+            enlace: string;
+            /**
+             * Expediente
+             * @default
+             */
+            expediente: string;
+            /**
+             * Fecha Presentacion
+             * @default
+             */
+            fecha_presentacion: string;
+            /**
+             * Fecha Resultado
+             * @default
+             */
+            fecha_resultado: string;
+            /**
+             * Importe Adjudicado
+             * @default
+             */
+            importe_adjudicado: string;
+            /** Licitacion Id */
+            licitacion_id?: string | null;
+            /**
+             * Lote
+             * @default
+             */
+            lote: string;
+            /**
+             * Motivo
+             * @default
+             */
+            motivo: string;
+            /** N */
+            n: number;
+            /**
+             * Organo
+             * @default
+             */
+            organo: string;
+            /**
+             * Precio Ofertado
+             * @default
+             */
+            precio_ofertado: string;
+            /**
+             * Resultado
+             * @default
+             */
+            resultado: string;
+        };
+        /**
+         * FilaHoja
+         * @description Una fila de la hoja, con el número que tiene en ella.
+         */
+        FilaHoja: {
+            /** Celdas */
+            celdas: string[];
+            /** N */
+            n: number;
+        };
+        /**
          * FilaPuntuacion
          * @description Un licitador de un lote, con sus criterios y su total.
          */
@@ -13562,6 +13698,40 @@ export interface components {
             importe: number | null;
             /** Nombre */
             nombre: string;
+        };
+        /**
+         * FilaRevisada
+         * @description Qué se hará (o se ha hecho) con una fila, y por qué.
+         */
+        FilaRevisada: {
+            /** Candidatos */
+            candidatos?: components["schemas"]["ExpedienteHistorico"][];
+            expediente?: components["schemas"]["ExpedienteHistorico"] | null;
+            /** Fecha Cierre */
+            fecha_cierre?: string | null;
+            /** Fecha Presentacion */
+            fecha_presentacion?: string | null;
+            /** Importe Adjudicado Eur */
+            importe_adjudicado_eur?: number | null;
+            /** Lote Numero */
+            lote_numero?: string | null;
+            /** N */
+            n: number;
+            /** Nota */
+            nota?: string | null;
+            /** Outcome Reason Code */
+            outcome_reason_code?: ("precio" | "tecnica" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | ("no_encaja" | "sin_capacidad" | "sin_rentabilidad" | "sin_socio" | "rival_instalado" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | null;
+            /** Precio Ofertado Eur */
+            precio_ofertado_eur?: number | null;
+            /** Pursuit Id */
+            pursuit_id?: number | null;
+            /**
+             * Situacion
+             * @enum {string}
+             */
+            situacion: "crear" | "creada" | "ya_existe" | "repetida" | "elegir" | "sin_expediente" | "dato";
+            /** Status */
+            status?: ("identified" | "qualifying" | "go_no_go" | "preparing" | "submitted" | "won" | "lost" | "withdrawn") | null;
         };
         /** FlagIn */
         FlagIn: {
@@ -14393,6 +14563,39 @@ export interface components {
             p75_discount: number;
             /** P90 Discount */
             p90_discount: number;
+        };
+        /**
+         * HistoricoIn
+         * @description Las filas que revisar o, con ``confirmar``, importar.
+         */
+        HistoricoIn: {
+            /**
+             * Confirmar
+             * @default false
+             */
+            confirmar: boolean;
+            /** Filas */
+            filas: components["schemas"]["FilaHistorico"][];
+            /** Organization Id */
+            organization_id?: number | null;
+            /** Resultados */
+            resultados?: {
+                [key: string]: "ganada" | "perdida" | "desierta" | "presentada" | "no_presentada" | "en_preparacion";
+            };
+        };
+        /**
+         * HojaHistorico
+         * @description La hoja leída y qué columna parece ser cada dato. Nada se ha guardado.
+         */
+        HojaHistorico: {
+            /** Cabeceras */
+            cabeceras: string[];
+            /** Columnas */
+            columnas: {
+                [key: string]: number;
+            };
+            /** Filas */
+            filas: components["schemas"]["FilaHoja"][];
         };
         /** HoyCounters */
         HoyCounters: {
@@ -17928,6 +18131,16 @@ export interface components {
             solo: number;
             /** Termino */
             termino: string;
+        };
+        /**
+         * PalabraSinReconocer
+         * @description Una palabra de la columna del resultado que no dice en qué quedó la oferta.
+         */
+        PalabraSinReconocer: {
+            /** Filas */
+            filas: number;
+            /** Texto */
+            texto: string;
         };
         /** PanelClientes */
         PanelClientes: {
@@ -21713,6 +21926,20 @@ export interface components {
              * @enum {string}
              */
             sobre: "juicio_valor" | "formulas";
+        };
+        /**
+         * RevisionHistorico
+         * @description La vista previa o el resultado de la importación.
+         */
+        RevisionHistorico: {
+            /** Confirmada */
+            confirmada: boolean;
+            /** Filas */
+            filas: components["schemas"]["FilaRevisada"][];
+            /** Organization Id */
+            organization_id: number;
+            /** Sin Reconocer */
+            sin_reconocer: components["schemas"]["PalabraSinReconocer"][];
         };
         /**
          * RevisionNueva
@@ -40626,6 +40853,123 @@ export interface operations {
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    post_historico_api_v1_pursuits_historico_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoricoIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionHistorico"];
+                };
+            };
+            /** @description No perteneces a esa organización o eres viewer */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    post_historico_lectura_api_v1_pursuits_historico_lectura_post: {
+        parameters: {
+            query?: {
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HojaHistorico"];
+                };
+            };
+            /** @description No perteneces a esa organización o eres viewer */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description El fichero pasa de 5 MB o la hoja, de 2.000 filas */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description No es una hoja de cálculo que se pueda leer */
             422: {
                 headers: {
                     [name: string]: unknown;

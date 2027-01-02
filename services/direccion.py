@@ -907,12 +907,17 @@ def _tarjeta_tasa(cerradas: Sequence[MetricRow], ventana: Ventana) -> TarjetaMet
 
 
 def _duraciones(cerradas: Sequence[MetricRow]) -> list[int]:
-    """Días de identificada a cerrada, de las que tienen las dos fechas."""
+    """Días de identificada a cerrada, de las que tienen las dos fechas.
+
+    La que se identificó el mismo día en que se presentó, o después, se apuntó a
+    posteriori (también las importadas de una hoja): no se sabe cuándo se identificó.
+    """
     duraciones: list[int] = []
     for fila in cerradas:
         inicio = a_fecha(fila.get("identified_at"))
         fin = a_fecha(fila.get("closed_at"))
-        if inicio is None or fin is None or fin < inicio:
+        presentada = a_fecha(fila.get("submitted_at"))
+        if inicio is None or fin is None or fin < inicio or (presentada and inicio >= presentada):
             continue
         duraciones.append((fin - inicio).days)
     return duraciones
@@ -937,7 +942,7 @@ def _tarjeta_ciclo(cerradas: Sequence[MetricRow], ventana: Ventana) -> TarjetaMe
         n=n,
         n_minimo=MINIMO_CICLO,
         universo=(
-            "Oportunidades ganadas o perdidas con fecha de identificación y de cierre. "
+            "Oportunidades ganadas o perdidas, identificadas antes de presentarlas. "
             f"{_frase_ventana(ventana)}"
         ),
         nota=(

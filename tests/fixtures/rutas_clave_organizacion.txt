@@ -129,6 +129,8 @@
 /pursuits/compartido/{token}
 /pursuits/direccion
 /pursuits/direccion/carga
+/pursuits/historico
+/pursuits/historico/lectura
 /pursuits/metrics
 /pursuits/mi-baja
 /pursuits/pulso

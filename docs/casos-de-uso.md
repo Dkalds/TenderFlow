@@ -663,8 +663,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   Equipo › Actividad, «Lo que ha cambiado en el equipo».
 - Ve, del más reciente al más antiguo, quién entró y salió del equipo, los
   cambios de rol, de configuración, de capacidad y de pesos del go/no-go,
-  quién exportó el tablero de oportunidades y qué adjuntos se permitió citar o
-  se dejó de permitir (CU-37), con quién lo hizo (por su identidad, nunca por
+  quién exportó el tablero de oportunidades, quién importó ofertas pasadas (CU-59) y
+  qué adjuntos se permitió citar o se dejó de permitir (CU-37), con quién lo hizo (por su identidad, nunca por
   su correo).
 - Acota por fechas, recorre el rastro página a página sin repetir ni saltarse
   nada y se lo lleva en CSV.
@@ -1152,6 +1152,22 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Esa fecha sale en la agenda, avisa y entra en el calendario, hasta que pasa.
 - Si no consta que haya prórroga o cuándo acaba el contrato, no se dice nada.
 
+### CU-59 — Importar las ofertas pasadas desde su Excel
+
+- **Quién:** quien puede crear oportunidades. **Dónde:** Oportunidades, «Importar
+  histórico»; Dirección lo ofrece cuando todavía no hay cierres.
+- Sube un .xlsx o un .csv, o baja la plantilla. Las columnas se reconocen por su nombre
+  y las que no, las elige; también dice qué significa una palabra del resultado que
+  Outvey no entiende.
+- Antes de guardar nada ve fila por fila cuáles se crearán, cuáles ya están, cuáles no
+  están en Outvey y a cuáles les falta un dato. Si un número de expediente es de varios
+  órganos, elige él; nunca se casa a ciegas.
+- Al confirmar entran con la fecha en que se presentaron y se resolvieron, y Dirección las
+  cuenta ahí. No sale ningún aviso, correo ni webhook, y queda en el registro de cambios
+  (CU-32). Lo que no entró se baja en un CSV para corregirlo.
+- Repetir la misma hoja no duplica ni cambia lo que el equipo ya tenga escrito.
+- Los pesos propuestos del Radar no se mueven: no se sabe qué puntuaba aquel día.
+
 ### CU-63 — Ver quién se presentó y quién perdió
 
 - **Quién:** comercial, preventa o dirección. **Dónde:** ficha de cualquier licitación
@@ -1249,9 +1265,10 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-56** Encontrar las licitaciones con poca competencia y que te avise | [test_escenario_poca_competencia.py](../tests/test_escenario_poca_competencia.py) | — | — |
 | **CU-57** Saber qué hacer al perder | [test_escenario_recurso_y_prorroga.py](../tests/test_escenario_recurso_y_prorroga.py) (x2) | — | [test_unit_documentos_kit.py](../tests/test_unit_documentos_kit.py)<br>[test_unit_recurso_adjudicacion.py](../tests/test_unit_recurso_adjudicacion.py)<br>[agenda-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/__tests__/agenda-view.test.tsx)<br>[recurso-adjudicacion.test.tsx](../web/src/components/pursuits/__tests__/recurso-adjudicacion.test.tsx) |
 | **CU-58** Saber hasta cuándo te pueden imponer una prórroga | [test_escenario_recurso_y_prorroga.py](../tests/test_escenario_recurso_y_prorroga.py) | — | [test_unit_preaviso_prorroga.py](../tests/test_unit_preaviso_prorroga.py)<br>[cartera-view.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/cartera-view.test.tsx) |
+| **CU-59** Importar las ofertas pasadas desde su Excel | [test_escenario_importar_historico.py](../tests/test_escenario_importar_historico.py) | — | [test_unit_historico_reglas.py](../tests/test_unit_historico_reglas.py)<br>[importar-historico.test.tsx](../web/src/components/pursuits/__tests__/importar-historico.test.tsx) |
 | **CU-63** Ver quién se presentó y quién perdió | [test_escenario_licitadores.py](../tests/test_escenario_licitadores.py) (x2) | — | [ficha-licitadores.test.tsx](../web/src/components/ficha/__tests__/ficha-licitadores.test.tsx) |
 | **CU-64** Revisar un documento de la oferta antes de presentarlo | [test_escenario_revision_documento.py](../tests/test_escenario_revision_documento.py) | — | [test_unit_revision_oferta.py](../tests/test_unit_revision_oferta.py)<br>[oferta.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/oferta.test.tsx) |
 
-**60 casos**, 60 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**61 casos**, 61 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

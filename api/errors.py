@@ -29,6 +29,7 @@ from services.jobs import CuotaDeJobsExcedida
 from services.pursuit_comments import PursuitCommentNotFoundError
 from services.pursuit_tasks import PursuitTaskNotFoundError
 from shared.dto import ErrorDeValidacion, ProblemDetail
+from shared.hoja_calculo import HojaDemasiadoGrandeError, HojaIlegibleError
 
 log = get_logger(__name__)
 
@@ -62,6 +63,8 @@ _ESTADO_DEL_RECHAZO: dict[type[Exception], int] = {
     TopeDeReportesAlcanzado: 409,
     CuotaDeJobsExcedida: 429,
     TopeDeClavesError: 409,
+    HojaIlegibleError: 422,
+    HojaDemasiadoGrandeError: 413,
 }
 
 #: Media type de todo error de la API (RFC 9457).
