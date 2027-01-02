@@ -6,9 +6,9 @@ tags: [database, schema, generado]
 
 <!-- generado por scripts/gen_schema_doc.py — no editar a mano -->
 
-Generado: 2026-12-31
+Generado: 2027-01-02
 
-Revisión Alembic aplicada: `v243_perfil_y_entrega`.
+Revisión Alembic aplicada: `v244_derivar_ml_por_lote`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
