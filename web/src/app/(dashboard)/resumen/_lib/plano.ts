@@ -95,15 +95,17 @@ export function planificar({
   const nombradas = marcas.map((cierre) => ({
     cierre,
     // El órgano más repetido, en una línea; entero va en la ficha y en el nombre accesible.
-    nombre: partirRotulo(cierre.corto.replace(/^Ayuntamiento\b/, "Ayto.")),
+    nombre: cierre.sinNombre ? [] : partirRotulo(cierre.corto.replace(/^Ayuntamiento\b/, "Ayto.")),
     pie: conImporte && cierre.importe != null ? formatCompactCurrency(cierre.importe) : undefined,
   }));
-  const porColocar: MarcaPorColocar[] = nombradas.map(({ cierre: { id, dias }, nombre, pie }) => ({
-    id,
-    dias,
-    rotulo: cajaDeLineas(pie ? [...nombre, pie] : nombre),
-    esCierre: true,
-  }));
+  const porColocar: MarcaPorColocar[] = nombradas
+    .filter(({ cierre }) => !cierre.sinNombre)
+    .map(({ cierre: { id, dias }, nombre, pie }) => ({
+      id,
+      dias,
+      rotulo: cajaDeLineas(pie ? [...nombre, pie] : nombre),
+      esCierre: true,
+    }));
   const lineasTramo = tramo ? partirRotulo(`del ${tramoEnPalabras(tramo.desde, tramo.hasta)}`) : [];
   if (tramo) {
     const { ancho: a, alto: h } = cajaDeLineas(lineasTramo);
@@ -122,6 +124,7 @@ export function planificar({
     alto,
     ocupado: cajas,
     marcas: porColocar,
+    sueltas: marcas.filter(({ sinNombre }) => sinNombre),
     cierres,
     contar,
   });

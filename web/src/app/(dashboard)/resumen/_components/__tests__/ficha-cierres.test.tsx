@@ -55,19 +55,19 @@ const filas = () =>
     .map((a) => [a.textContent, a.getAttribute("href")]);
 
 describe("la ficha de un día", () => {
-  it("lista las de más importe con el órgano como se le conoce, el título para quien no ve y sin inventar importes", async () => {
+  it("lista las de más importe por lo que se compra, con el órgano como se le conoce y sin inventar importes", async () => {
     const api = montar(12, [200, { items: FILAS }], "?tecnologia=SAP");
     await waitFor(() => expect(filas()).toHaveLength(3));
     expect(filas()).toEqual([
       [
-        expect.stringMatching(/^Ayuntamiento de Vigo Soporte del padrón 250.*€$/),
+        expect.stringMatching(/^Soporte del padrón Ayuntamiento de Vigo 250.*€$/),
         "/detalle?tecnologia=SAP&lic=S%26C+2026%2F58",
       ],
-      ["Universidad de León Licencias ofimáticas —", "/detalle?tecnologia=SAP&lic=EXP-2"],
-      // Sin órgano se la conoce por su título, una sola vez. Un cero es que no se publicó el importe.
-      [expect.stringMatching(/^Nube híbrida +—$/), "/detalle?tecnologia=SAP&lic=EXP-3"],
+      ["Licencias ofimáticas Universidad de León —", "/detalle?tecnologia=SAP&lic=EXP-2"],
+      // Un cero es que no se publicó el importe.
+      ["Nube híbrida Órgano sin publicar —", "/detalle?tecnologia=SAP&lic=EXP-3"],
     ]);
-    expect(screen.getByText("Soporte del padrón")).toHaveClass("sr-only");
+    expect(screen.getByText("Soporte del padrón")).not.toHaveClass("sr-only");
     expect(screen.getByText("En 8 días. Las mayores:")).toBeInTheDocument();
 
     const { searchParams } = new URL(api.llamadas(LICITACIONES)[0].url, "http://api");

@@ -1,7 +1,7 @@
 import { Fragment, type KeyboardEvent } from "react";
 import { esBandaConocida, type BandaPuntuacion } from "@/components/console/chip-banda";
 import { cn, formatCompactCurrency, formatDia } from "@/lib/utils";
-import { SEPARACION_ROTULO, type MarcaColocada } from "../_lib/carta";
+import { MEDIA_SIN_NOMBRE, SEPARACION_ROTULO, type MarcaColocada } from "../_lib/carta";
 import type { Cierre } from "../_lib/cierres";
 import { ALTO_LINEA } from "../_lib/rotulos";
 
@@ -27,9 +27,9 @@ export const cuandoCierra = ({ dias, dia, hora }: Cierre) =>
 
 /** Empieza por lo que se ve escrito (WCAG 2.5.3): quien dicta «Ayto. de Vigo» tiene que acertar. */
 function nombreAccesible(cierre: Cierre, lineas: readonly string[]): string {
-  const { clase, score, titulo, importe } = cierre;
+  const { clase, score, titulo, importe, corto, sinNombre } = cierre;
   const puntos = Math.round(score ?? 0);
-  const escrito = (clase === "parati" ? [puntos, ...lineas] : lineas).join(" ");
+  const escrito = sinNombre ? corto : (clase === "parati" ? [puntos, ...lineas] : lineas).join(" ");
   const deQuien = { tuya: "Tuya. ", parati: `Para ti, Score ${puntos}. `, otra: "" }[clase];
   const cuanto = importe == null ? "sin importe" : formatCompactCurrency(importe);
   return `${escrito}. ${deQuien}${titulo}, ${cuanto}. ${cuandoCierra(cierre)}`;
@@ -42,9 +42,11 @@ export const alPulsarTecla = (accion: () => void) => (e: KeyboardEvent) => {
   accion();
 };
 
-function Figura({ clase, dias, score, banda }: Cierre) {
+function Figura({ clase, dias, score, banda, sinNombre }: Cierre) {
   if (clase === "parati") {
     const [fondo, tinta] = RELLENO[esBandaConocida(banda) ? banda : "Descarte"];
+    // La del filtro, que es la leyenda.
+    if (sinNombre) return <rect x={-7} y={-6} width={14} height={12} rx={3} className={fondo} />;
     return (
       <>
         <rect x={-17} y={-15} width={34} height={30} rx={7} className={fondo} />
@@ -64,7 +66,7 @@ function Figura({ clase, dias, score, banda }: Cierre) {
   );
 }
 
-/** Una licitación con nombre: tuya, del Radar o, con pocas en plazo, cualquiera. */
+/** Una licitación que se puede elegir: tuya, del Radar o, con pocas en plazo, cualquiera. */
 export function Marca({
   cierre,
   sitio: { x, y, lado },
@@ -76,7 +78,7 @@ export function Marca({
 }: {
   cierre: Cierre;
   sitio: MarcaColocada;
-  /** El nombre corto, ya en líneas. */
+  /** El nombre corto, ya en líneas. Vacío en la que va sin él. */
   nombre: readonly string[];
   /** Una línea más, sin negrita. */
   pie?: string;
@@ -86,7 +88,7 @@ export function Marca({
   onElegir: () => void;
 }) {
   const lineas = pie ? [...nombre, pie] : nombre;
-  const medio = cierre.clase === "parati" ? 19 : 12;
+  const medio = cierre.sinNombre ? 8 : cierre.clase === "parati" ? 19 : 12;
   const signo = lado === "izq" ? -1 : 1;
   const primera = lado === "abajo" ? 34 : 5 - ((lineas.length - 1) * ALTO_LINEA) / 2;
   return (
@@ -101,7 +103,7 @@ export function Marca({
       onKeyDown={apagada ? undefined : alPulsarTecla(onElegir)}
       className={cn("group transition-opacity duration-200 outline-none!", apagada ? "opacity-35" : "cursor-pointer")}
     >
-      <circle r={22} className="fill-transparent" />
+      <circle r={cierre.sinNombre ? MEDIA_SIN_NOMBRE : 22} className="fill-transparent" />
       {elegida && (
         <>
           <circle r={medio + 11} className="fill-foreground" fillOpacity={0.13} />
