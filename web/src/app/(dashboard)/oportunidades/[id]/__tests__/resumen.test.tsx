@@ -128,6 +128,8 @@ describe("lo que mueve la oportunidad", TEST_LENTO, () => {
     escribir("Motivo de la decisión", "Encaja");
     await pulsar("Guardar decisión");
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Decisión guardada"));
+    // «Go» y «No-Go» se van con la decisión: el foco se queda en las acciones de la ficha.
+    await waitFor(() => expect(document.activeElement?.closest("#ficha-acciones")).not.toBeNull());
     expect(escrituras(fetchMock)).toContainEqual([
       "PATCH",
       PATCH,

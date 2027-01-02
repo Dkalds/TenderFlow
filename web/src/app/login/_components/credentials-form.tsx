@@ -25,6 +25,7 @@
  * leyendo que rellenando.
  */
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { LogIn, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -46,6 +47,14 @@ export function CredentialsForm({ login }: { login: LoginForm }) {
     "aria-describedby": error ? "login-error" : undefined,
     "aria-invalid": error ? true : undefined,
   } as const;
+
+  // Los campos se apagan al enviar y sueltan el foco: si falla, va al que hay que corregir.
+  // No con el error que ya trae la URL al llegar.
+  const montado = useRef(false);
+  useEffect(() => {
+    if (montado.current && error && !loading) document.getElementById(isRegister ? "email" : "password")?.focus();
+    montado.current = true;
+  }, [error, loading, isRegister]);
 
   return (
     <form onSubmit={isRegister ? login.handleRegister : login.handleLogin} noValidate className="space-y-4">

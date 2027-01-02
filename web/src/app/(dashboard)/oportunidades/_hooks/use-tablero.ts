@@ -20,6 +20,15 @@ function nombreFase(key: FaseKey): string {
   return FASES.find((fase) => fase.key === key)?.titulo ?? key;
 }
 
+/** En otra fase la tarjeta es otra y el botón pulsado ya no existe: el foco la sigue o, si salió del tablero, va a las cerradas. */
+function seguirConElFoco(id: number) {
+  setTimeout(() => {
+    if (document.activeElement !== document.body) return;
+    // El botón va detrás de todas las tarjetas: solo sale si la suya no está.
+    document.querySelector<HTMLElement>(`#oportunidad-${id} a,#boton-cerrada`)?.focus();
+  });
+}
+
 /**
  * El estado de arrastre del tablero y el movimiento de una tarjeta.
  *
@@ -111,8 +120,10 @@ export function useTablero() {
         return;
       }
       void aplicar(pursuit, { status: destino, expected_version: pursuit.version });
+      // Arrastrada, el foco no estaba en ella, y seguirla movería la página.
+      if (arrastrandoId == null) seguirConElFoco(pursuit.id);
     },
-    [aplicar, overrides],
+    [aplicar, arrastrandoId, overrides],
   );
 
   /**
@@ -127,6 +138,7 @@ export function useTablero() {
         await mover.mutateAsync({ id: pursuit.id, ...cambioDeDecision(tomada, pursuit.version) });
         alGuardar();
         setElegidaId(pursuit.id);
+        seguirConElFoco(pursuit.id);
         toast.success(
           tomada.decision === "go"
             ? `«${tituloDe(pursuit)}» pasa a ${nombreFase("preparing")}`

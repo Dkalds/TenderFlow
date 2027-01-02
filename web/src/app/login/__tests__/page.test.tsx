@@ -169,6 +169,15 @@ describe("acceso con contraseña", () => {
     // Es lo que hace que el lector de pantalla anuncie el motivo al volver al campo.
     expect(campo("email")).toHaveAttribute("aria-describedby", "login-error");
     expect(campo("password")).toHaveAttribute("aria-describedby", "login-error");
+    // Los campos se apagan mientras se envía: sin esto el foco se queda en el documento.
+    await waitFor(() => expect(campo("password")).toHaveFocus());
+  });
+
+  it("si la cuenta tiene segundo factor, el foco va al código", async () => {
+    apiResponde(200, { mfa_required: true });
+    pintar();
+    entrar();
+    await waitFor(() => expect(campo("mfa-code")).toHaveFocus());
   });
 
   it("cualquier otro fallo de la API enseña su detalle, no un genérico", async () => {
@@ -311,6 +320,7 @@ it.each([
   expect(aviso).toHaveTextContent(texto);
   expect(aviso).not.toHaveTextContent("access_not_granted");
   expect(within(aviso).getByRole("link", { name: "Solicita acceso" })).toHaveAttribute("href", "/#solicitar-acceso");
+  await waitFor(() => expect(campo(_caso === "entrar" ? "password" : "email")).toHaveFocus());
 });
 
 describe("lo que trae la URL", () => {
@@ -382,6 +392,7 @@ describe("gate del segundo factor («?mfa=required»)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Verificar/ }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(texto);
+    await waitFor(() => expect(campo("mfa-code")).toHaveFocus());
   });
 });
 

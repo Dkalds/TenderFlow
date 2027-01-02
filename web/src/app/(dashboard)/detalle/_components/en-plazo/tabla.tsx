@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { medidas } from "@/lib/medidas";
 import { cn } from "@/lib/utils";
@@ -8,7 +9,7 @@ import type { Columna, Fila } from "../../_lib/en-plazo/filtros";
 import type { ListaEnPlazo } from "../../_hooks/use-lista-en-plazo";
 import type { Mesa } from "../../_hooks/use-mesa";
 import { Cabecera } from "./cabecera";
-import { ANCHO_MINIMO, anchoDe, minimosDe } from "./columnas";
+import { ANCHO_MINIMO, anchoDe, minimosDe, noCaben } from "./columnas";
 import { FilaEnPlazo } from "./fila";
 import { ResumenGrupo, VerMas } from "./resumen-grupo";
 
@@ -26,7 +27,15 @@ export interface PropsLista {
 }
 
 /** Mientras llega la lista, filas con la forma de las que vendrán. */
-function FilasPorVenir({ columnas, compacta }: { columnas: readonly Columna[]; compacta: boolean }) {
+function FilasPorVenir({
+  columnas,
+  fuera,
+  compacta,
+}: {
+  columnas: readonly Columna[];
+  fuera: readonly Columna[];
+  compacta: boolean;
+}) {
   return (
     <tbody aria-hidden="true">
       {Array.from({ length: 9 }, (_, i) => (
@@ -39,7 +48,7 @@ function FilasPorVenir({ columnas, compacta }: { columnas: readonly Columna[]; c
             {!compacta && <Skeleton className="mt-2 h-3 w-1/2" />}
           </td>
           {columnas.map((columna) => (
-            <td key={columna} className="px-2 last:pr-6">
+            <td key={columna} className={cn("px-2 last:pr-6", fuera.includes(columna) && "max-lg:hidden")}>
               <Skeleton className={cn("h-3.5 w-3/4", esCifra(columna) && "ml-auto")} />
             </td>
           ))}
@@ -78,9 +87,11 @@ export function TablaEnPlazo({
 }) {
   const { visibles } = lista;
   const ultima = visibles.length - 1;
+  // La misma lista mientras no cambie la vista: las filas están memorizadas.
+  const fuera = useMemo(() => noCaben(mesa.estado), [mesa.estado]);
   return (
     <table
-      ref={medidas(minimosDe(columnas))}
+      ref={medidas(minimosDe(columnas, fuera))}
       className={cn(
         "w-full table-fixed border-collapse",
         !conFicha && ANCHO_MINIMO,
@@ -91,18 +102,23 @@ export function TablaEnPlazo({
         <col className="w-22" />
         <col />
         {columnas.map((columna) => (
-          <col key={columna} className={anchoDe(columna, conFicha)} />
+          <col key={columna} className={cn(anchoDe(columna, conFicha), fuera.includes(columna) && "max-lg:hidden")} />
+        ))}
+        {/* El grupo y «Ver más» abarcan todas: sin esto, las que no salen se llevarían ancho del título. */}
+        {fuera.map((columna) => (
+          <col key={`hueco-${columna}`} className="w-0 lg:hidden" />
         ))}
       </colgroup>
       <Cabecera
         mesa={mesa}
         columnas={columnas}
+        fuera={fuera}
         perfiles={perfiles}
         abierta={detailId ? mesa.todas.find((fila) => fila.id === detailId) : undefined}
         marcadas={visibles.length > 0 && visibles.every((fila) => marcadas.has(fila.id))}
         onMarcarTodas={() => onMarcarVarias(visibles.map((fila) => fila.id))}
       />
-      {esperando && <FilasPorVenir columnas={columnas} compacta={compacta} />}
+      {esperando && <FilasPorVenir columnas={columnas} fuera={fuera} compacta={compacta} />}
       {lista.tramos.map((tramo) => (
         // El tabulador deja la fila enfocada fuera de lo que va pegado arriba: los nombres de columna y el del grupo.
         <tbody key={tramo.grupo?.clave ?? ""} className={tramo.grupo ? "[&>tr]:scroll-mt-20" : "[&>tr]:scroll-mt-9"}>
@@ -132,6 +148,7 @@ export function TablaEnPlazo({
               fila={fila}
               indice={tramo.desde + i}
               columnas={columnas}
+              fuera={fuera}
               compacta={compacta}
               abierta={fila.id === detailId}
               marcada={marcadas.has(fila.id)}

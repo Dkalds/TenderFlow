@@ -55,7 +55,17 @@ export function BotonesFase() {
   const paraDecidir = {
     version: pursuit.version,
     guardando: decidir.isPending,
-    onGuardar: (cambio: UpdatePursuitInput, alGuardar: () => void) => decidir.mutate(cambio, { onSuccess: alGuardar }),
+    onGuardar: (cambio: UpdatePursuitInput, alGuardar: () => void) =>
+      decidir.mutate(cambio, {
+        onSuccess: () => {
+          alGuardar();
+          // Decidida, estos botones se cambian por los de su fase nueva: el foco pasa al primero.
+          setTimeout(() => {
+            const acciones = document.getElementById("ficha-acciones");
+            (acciones?.querySelector<HTMLElement>("button:enabled") ?? acciones)?.focus();
+          });
+        },
+      }),
   };
 
   // Ganada, lo que toca ya no está en esta ficha: es ejecutar el contrato.

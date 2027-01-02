@@ -38,6 +38,8 @@ function pintar(ancla: string, cambios: Partial<Organization> = {}) {
   const { rerender } = render(vista({ ...ACME, ...cambios }), { wrapper: conProveedores() });
   return { con: (otros: Partial<Organization>) => rerender(vista({ ...ACME, ...otros })) };
 }
+/** El diálogo de «cambios sin guardar» llega con el primer cambio. */
+const DESCARGA = { timeout: 15_000 };
 const hoja = async (name: string) => within(await screen.findByRole("dialog", { name }));
 
 beforeEach(() => {
@@ -112,6 +114,21 @@ describe("qué concursos miras", () => {
     expect(sap).toBeChecked();
     expect(sap).toBeDisabled();
     expect(ambito.queryByRole("button", { name: /^Guardar/ })).not.toBeInTheDocument();
+  });
+
+  it("cerrarla con cambios a medias pregunta antes de perderlos", async () => {
+    pintar("tecnologias");
+    const oracle = await (await hoja(TITULO)).findByRole("checkbox", { name: /Oracle/i });
+    fireEvent.click(oracle);
+    fireEvent.keyDown(oracle, { key: "Escape" });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Seguir editando" }, DESCARGA));
+    expect(await (await hoja(TITULO)).findByRole("checkbox", { name: /Oracle/i })).toBeChecked();
+
+    fireEvent.keyDown(oracle, { key: "Escape" });
+    fireEvent.click(await screen.findByRole("button", { name: "Salir sin guardar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(cuerpos(fetchMock, "PUT")).toEqual([]);
   });
 
   it("lo que se deja a medias en una organización no aparece en otra", async () => {

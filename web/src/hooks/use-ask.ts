@@ -113,6 +113,8 @@ export interface UseChatResult {
   resumir: (opts: ResumirOptions) => Promise<void>;
   /** «Regenerar»: rehace el resumen del turno `indice`, con su expediente. Estable. */
   regenerarResumen: (indice: number, opts?: { model?: string }) => Promise<void>;
+  /** Repite lo último que se pidió, igual, en el sitio del turno que falló. Estable. */
+  reintentar: () => Promise<void>;
   stop: () => void;
   reset: () => void;
 }
@@ -131,6 +133,7 @@ export function useChat(): UseChatResult {
   const [error, setError] = useState<Error | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const messagesRef = useRef<ChatTurn[]>([]);
+  const ultimoEnvio = useRef<{ pregunta: string; opts?: SendOptions } | ResumirOptions | null>(null);
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -151,6 +154,7 @@ export function useChat(): UseChatResult {
     async (question: string, sendOpts?: SendOptions) => {
       const q = question.trim();
       if (!q) return;
+      ultimoEnvio.current = { pregunta: q, opts: sendOpts };
 
       abortRef.current?.abort();
       const abort = new AbortController();
@@ -220,6 +224,7 @@ export function useChat(): UseChatResult {
 
   const resumir = useCallback(
     async ({ idExterno, titulo, force = false, model, indice }: ResumirOptions) => {
+      ultimoEnvio.current = { idExterno, titulo, force, model, indice };
       abortRef.current?.abort();
       const abort = new AbortController();
       abortRef.current = abort;
@@ -300,6 +305,18 @@ export function useChat(): UseChatResult {
     [resumir],
   );
 
+  const reintentar = useCallback(async () => {
+    const envio = ultimoEnvio.current;
+    if (!envio) return;
+    // Un resumen que se regenera ya va en su sitio; lo demás vuelve a escribir su pregunta.
+    if (!("indice" in envio) || envio.indice == null) {
+      const desde = messagesRef.current.findLastIndex(({ role }) => role === "user");
+      messagesRef.current = messagesRef.current.slice(0, Math.max(desde, 0));
+      setMessages(messagesRef.current);
+    }
+    await ("pregunta" in envio ? send(envio.pregunta, envio.opts) : resumir(envio));
+  }, [send, resumir]);
+
   const stop = useCallback(() => {
     abortRef.current?.abort();
     setLoading(false);
@@ -318,5 +335,5 @@ export function useChat(): UseChatResult {
     setLoading(false);
   }, []);
 
-  return { messages, streaming, loading, error, send, resumir, regenerarResumen, stop, reset };
+  return { messages, streaming, loading, error, send, resumir, regenerarResumen, reintentar, stop, reset };
 }

@@ -3,7 +3,8 @@
 import * as React from "react";
 import Link from "next/link";
 import { ChevronRight, TriangleAlert } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { nombreCortoOrgano } from "@/lib/organo";
+import { cn, formatFechaExpediente } from "@/lib/utils";
 import { Aviso, PanelError } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -294,14 +295,31 @@ function ResumenSinPliegoNotice({ meta }: { meta: ResumenMeta }) {
   );
 }
 
+/** De qué órgano es y cuándo cierra una licitación de reserva, con lo que se sepa de las dos cosas. */
+function organoYPlazo({ organo_contratacion: organo, fecha_limite: plazo }: Record<string, unknown>): string {
+  return [
+    typeof organo === "string" && organo ? nombreCortoOrgano(organo) : null,
+    typeof plazo === "string" && plazo ? `plazo: ${formatFechaExpediente(plazo)}` : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
 /** Aviso cuando el asistente no pudo sintetizar respuesta (modo degradado). */
-function DegradedNotice({ degraded }: { degraded: DegradedInfo }) {
+function DegradedNotice({ degraded, onReintentar }: { degraded: DegradedInfo; onReintentar?: () => void }) {
   const docs = degraded.docs ?? [];
   return (
     <Aviso
       tone="warning"
       className="mt-2"
       title={`El asistente no está disponible ahora mismo${degraded.reason === "timeout" ? " (tardó demasiado en responder)" : ""}.`}
+      action={
+        onReintentar ? (
+          <Button size="sm" variant="outline" onClick={onReintentar}>
+            Reintentar
+          </Button>
+        ) : undefined
+      }
     >
       {docs.length > 0 && (
         <div className="space-y-1">
@@ -315,6 +333,7 @@ function DegradedNotice({ degraded }: { degraded: DegradedInfo }) {
                 >
                   {String(d.titulo ?? d.id_externo ?? "Licitación")}
                 </Link>
+                <span className="text-muted-foreground block empty:hidden">{organoYPlazo(d)}</span>
               </li>
             ))}
           </ul>
@@ -335,6 +354,8 @@ export interface ChatThreadProps {
    * ser estable: los turnos van memorizados.
    */
   onRegenerarResumen?: (indice: number) => void;
+  /** «Reintentar» lo último que se pidió, cuando falló o salió sin respuesta. Estable, como el de arriba. */
+  onReintentar?: () => void;
 }
 
 /**
@@ -362,6 +383,8 @@ interface TurnoAsistenteProps {
   pregunta: string | undefined;
   fase: FaseTurno;
   onRegenerarResumen?: (indice: number) => void;
+  /** Solo en el último turno: los anteriores ya no se repiten. */
+  onReintentar?: () => void;
 }
 
 /**
@@ -377,6 +400,7 @@ const TurnoAsistente = React.memo(function TurnoAsistente({
   pregunta,
   fase,
   onRegenerarResumen,
+  onReintentar,
 }: TurnoAsistenteProps) {
   const esResumen = turno.modo === "resumen";
   // Este turno se pidió sobre un expediente concreto: el alcance cambia de un
@@ -415,7 +439,13 @@ const TurnoAsistente = React.memo(function TurnoAsistente({
       {esperaExpediente && turno.askMeta && turno.askMeta.contexto === "general" ? <ScopeFallbackNotice /> : null}
       {turno.askMeta?.expedientes ? <ComparacionNotice meta={turno.askMeta} /> : null}
       {turno.askMeta?.recuperacion_fallida ? <RecuperacionFallidaNotice /> : null}
-      {turno.degraded ? <DegradedNotice degraded={turno.degraded} /> : null}
+      {turno.degraded ? (
+        // El resumen ya tiene «Regenerar».
+        <DegradedNotice
+          degraded={turno.degraded}
+          onReintentar={fase === "terminado" && !esResumen ? onReintentar : undefined}
+        />
+      ) : null}
       {turno.sources ? <CitasBlock info={turno.sources} /> : null}
       {turno.fuentesOrganizacion ? <CitasOrganizacion citas={turno.fuentesOrganizacion} /> : null}
       {turno.askMeta?.citas_propias_fallidas ? <CitasPropiasFallidasNotice /> : null}
@@ -476,7 +506,7 @@ function estaCercaDelFinal(contenedor: HTMLElement): boolean {
  * El hilo de la conversación, sin caja de texto: lo pinta el asistente único
  * (`components/asistente/asistente-panel.tsx`), que es quien escribe.
  */
-export function ChatThread({ messages, streaming, loading, error, onRegenerarResumen }: ChatThreadProps) {
+export function ChatThread({ messages, streaming, loading, error, onRegenerarResumen, onReintentar }: ChatThreadProps) {
   const bottomRef = React.useRef<HTMLDivElement>(null);
   const userTurnCount = messages.reduce((n, m) => n + (m.role === "user" ? 1 : 0), 0);
   const prevUserTurnCountRef = React.useRef(userTurnCount);
@@ -531,6 +561,7 @@ export function ChatThread({ messages, streaming, loading, error, onRegenerarRes
             pregunta={messages[i - 1]?.content}
             fase={i === messages.length - 1 ? faseUltimo : "terminado"}
             onRegenerarResumen={onRegenerarResumen}
+            onReintentar={i === messages.length - 1 ? onReintentar : undefined}
           />
         );
       })}
@@ -543,6 +574,7 @@ export function ChatThread({ messages, streaming, loading, error, onRegenerarRes
           title="No se pudo obtener la respuesta"
           message={mensajeDeFalloIA(error)}
           detail={detalleDeFalloIA(error)}
+          onRetry={onReintentar}
         />
       )}
       <div ref={bottomRef} />

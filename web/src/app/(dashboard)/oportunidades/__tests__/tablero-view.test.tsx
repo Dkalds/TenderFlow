@@ -304,8 +304,9 @@ describe("TableroView · fases", () => {
   });
 
   it("decidir desde la tarjeta pide el motivo y lleva la oportunidad a preparar la oferta", async () => {
-    const pendiente = fila(1, "Por decidir", { status: "go_no_go" });
-    const api = servir([pendiente], 1, () => ({ ...pendiente, status: "preparing", decision: "go", version: 5 }));
+    const items = [fila(1, "Por decidir", { status: "go_no_go" })];
+    // Como la API: la siguiente lectura del listado ya la trae en su fase nueva.
+    const api = servir(items, 1, () => (items[0] = { ...items[0], status: "preparing", decision: "go", version: 5 }));
     montar();
 
     fireEvent.click(await screen.findByRole("button", { name: "Go: Por decidir" }));
@@ -326,6 +327,8 @@ describe("TableroView · fases", () => {
       ]),
     );
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("«Por decidir» pasa a Preparando oferta"));
+    // «Go» ya no existe en su fase nueva: el foco sigue a la tarjeta.
+    await waitFor(() => expect(screen.getByRole("link", { name: /Por decidir/ })).toHaveFocus());
   });
 
   it("si la decisión no se guarda, la capa sigue abierta con lo escrito", async () => {
@@ -354,6 +357,7 @@ describe("TableroView · mover", () => {
       ]),
     );
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("«Abierta» pasa a En cualificación"));
+    await waitFor(() => expect(screen.getByRole("link", { name: /Abierta/ })).toHaveFocus());
   });
 
   it("soltarla en la fase siguiente hace lo mismo", async () => {

@@ -314,11 +314,11 @@ describe("invitar", () => {
     await elegir(/Enviar 2 invitaciones/);
 
     // A una dirección que rebotó no se le vuelve a escribir: esperar no lo arregla.
-    expect(
-      await screen.findByText(
-        /^Invitación enviada a ana@ejemplo\.es\. .*no salió para luis@ejemplo\.es.*dirección.*«Reenviar».*otro correo/,
-      ),
-    ).toBeInTheDocument();
+    const dicho = await screen.findByText(
+      /^Invitación enviada a ana@ejemplo\.es\. .*no salió para luis@ejemplo\.es.*dirección.*«Reenviar».*otro correo/,
+    );
+    // Con el tono de aviso, no con el de un envío que salió bien.
+    expect(dicho.closest("p")).toHaveClass("bg-warning/5");
   });
 
   it.each([
@@ -337,7 +337,8 @@ describe("invitar", () => {
       pintar();
       await elegir(/nuria@ejemplo\.es/);
       await elegir(/^Reenviar/);
-      expect(await screen.findByText(dicho)).toBeInTheDocument();
+      const aviso = await screen.findByText(dicho);
+      expect(aviso.closest("p")!.classList.contains("bg-warning/5")).toBe(!email_sent);
       expect(ficha().getByText("nuria@ejemplo.es")).toBeInTheDocument();
       expect(ficha().getByRole("button", { name: "Reenviar" })).toBeEnabled();
     },
