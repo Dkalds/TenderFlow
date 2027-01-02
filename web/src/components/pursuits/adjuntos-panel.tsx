@@ -79,6 +79,8 @@ export function AdjuntosPanel({ pursuitId }: { pursuitId: number }) {
           id={idTitulo}
           title="Adjuntos del equipo"
           hint="La propuesta y sus anexos; solo los ve tu organización"
+          // En la columna estrecha de «Oferta», los dos botones no caben junto al título.
+          className="flex-wrap gap-y-1"
           actions={
             ofreceSubida ? (
               <>
