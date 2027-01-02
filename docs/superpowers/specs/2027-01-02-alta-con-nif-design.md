@@ -1,7 +1,7 @@
 # El alta con el NIF: diseño
 
 - **Fecha:** 2027-01-02
-- **Estado:** pendiente de que lo apruebe el propietario
+- **Estado:** aprobado por el propietario el 2027-01-02, con la lectura del registro del CCN
 - **Relacionado:** CU-34, CU-51 y CU-53; el ítem «La organización no sabe quién es»
   del backlog; ADR-014 (no se afirma lo que no se sabe), ADR-032 y
   [DESIGN.md](../../../DESIGN.md)
