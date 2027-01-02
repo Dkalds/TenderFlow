@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import io
+import zipfile
 from collections.abc import Sequence
+from datetime import timedelta
 from typing import Any
 
 import pytest
 from reportlab.pdfgen import canvas
 
+from tests.documentos_comun import binario
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 from tests.recorridos import (
     abrir_oportunidad,
@@ -54,6 +57,10 @@ def _sembrar_pliego(licitacion_id: str) -> int:
         end_offset=len(_PCAP),
         ocr=False,
     )
+    return documento_id
+
+
+def _sembrar_criterios(licitacion_id: str, documento_id: int) -> None:
     sembrar_ficha(
         licitacion_id,
         award_criteria=[
@@ -72,7 +79,6 @@ def _sembrar_pliego(licitacion_id: str) -> int:
             hecho(documento_id, "Precio", name="Oferta económica", criterion_type="price"),
         ],
     )
-    return documento_id
 
 
 def _trabajar() -> None:
@@ -90,10 +96,11 @@ def _documento(sesion: Sesion, pid: int, oid: int, adjunto_id: int) -> Any:
     return next(a["documento"] for a in control["adjuntos"] if a["id"] == adjunto_id)
 
 
-def test_cu56_revisar_la_memoria_antes_de_presentar(client, api_db, rol_runtime):  # noqa: F811
+def test_cu64_revisar_la_memoria_antes_de_presentar(client, api_db, rol_runtime):  # noqa: F811
     """CU-64, CU-13 — el precio en el sobre técnico sale primero, con su página, y solo a su equipo."""
     sembrar_licitacion("EXP-REVISOR", "Soporte", importe=120000)
     pliego_id = _sembrar_pliego("EXP-REVISOR")
+    _sembrar_criterios("EXP-REVISOR", pliego_id)
     duena = abrir_sesion("duena.revisor@example.com", client)
     lectora = abrir_sesion("lectora.revisor@example.com")
     ajena = abrir_sesion("ajena.revisor@example.com")
@@ -155,7 +162,7 @@ def test_cu56_revisar_la_memoria_antes_de_presentar(client, api_db, rol_runtime)
     assert _guardada(adjunto["id"]) is None
 
 
-def test_cu56_un_escaneado_y_un_fichero_ilegible_no_se_dan_por_buenos(client, api_db, monkeypatch):
+def test_cu64_un_escaneado_y_un_fichero_ilegible_no_se_dan_por_buenos(client, api_db, monkeypatch):
     """CU-64 — sin texto que leer se dice, y un job que muere no deja «Revisando» para siempre."""
     import scheduler.worker as worker
     from services.jobs import claim, reclamar_caducados
@@ -170,7 +177,7 @@ def test_cu56_un_escaneado_y_un_fichero_ilegible_no_se_dan_por_buenos(client, ap
     uno = f"/pursuits/adjuntos/{adjunto}/revision"
 
     def falla(exc: Exception) -> Any:
-        def extraer(_contenido: bytes, _tipo: str) -> Any:
+        def extraer(_contenido: bytes, _tipo: str, _sin_leer: list[str]) -> Any:
             raise exc
 
         return extraer
@@ -200,6 +207,75 @@ def test_cu56_un_escaneado_y_un_fichero_ilegible_no_se_dan_por_buenos(client, ap
     assert _documento(ana, pid, oid, adjunto)["estado"] == "pendiente"
     reclamar_caducados(ttl_segundos=0)
     assert _documento(ana, pid, oid, adjunto)["estado"] == "error"
+
+
+def test_cu64_lo_que_no_se_lee_de_un_zip_o_de_un_word_se_dice(client, api_db):
+    """CU-64 — el precio puede estar en el fichero roto o en la cabecera: callarlo es dar el visto bueno."""
+    sembrar_licitacion("EXP-REVISOR-ZIP", "Soporte")
+    _sembrar_pliego("EXP-REVISOR-ZIP")
+    eva = abrir_sesion("eva.revisor@example.com", client)
+    oid = eva.organization_id
+    pid = abrir_oportunidad(eva, "EXP-REVISOR-ZIP")["id"]
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archivo:
+        archivo.writestr("Memoria.pdf", _pdf([["Memoria para el Ayuntamiento de Soria"]]))
+        archivo.writestr("Precio.pdf", b"%PDF-1.4 cortado")
+    tipo_word = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+    def sin_mirar(nombre: str, datos: bytes, tipo: str) -> str:
+        adjunto = exigir(subir_adjunto(eva, pid, nombre, datos, tipo), 201)["id"]
+        exigir(eva.post(f"/pursuits/adjuntos/{adjunto}/revision", json={}), 202)
+        _trabajar()
+        hecha = _documento(eva, pid, oid, adjunto)
+        assert hecha["estado"] == "hecha"
+        return "\n".join(hecha["sin_mirar"])
+
+    del_zip = sin_mirar("Sobre B.zip", buffer.getvalue(), "application/zip")
+    assert "Precio.pdf" in del_zip
+    assert "Memoria.pdf" not in del_zip
+    assert "cada documento suelto" in del_zip
+    assert "las cabeceras" in sin_mirar("Memoria.docx", binario("pliego.docx"), tipo_word)
+
+
+def test_cu64_la_ficha_que_llega_tarde_y_la_que_nadie_encolo(client, api_db, monkeypatch):
+    """CU-64 — con criterios nuevos se pide revisar otra vez; sin trabajo vivo, se puede repetir."""
+    import services.jobs as jobs
+    from services import revision_oferta
+
+    sembrar_licitacion("EXP-REVISOR-TARDE", "Soporte")
+    pliego_id = _sembrar_pliego("EXP-REVISOR-TARDE")
+    leo = abrir_sesion("leo.revisor@example.com", client)
+    oid = leo.organization_id
+    pid = abrir_oportunidad(leo, "EXP-REVISOR-TARDE")["id"]
+    memoria = _pdf([["Memoria para el Ayuntamiento de Soria", "1. Plan de transición"]])
+    subida = subir_adjunto(leo, pid, "Memoria.pdf", memoria, "application/pdf")
+    adjunto = exigir(subida, 201)["id"]
+    uno = f"/pursuits/adjuntos/{adjunto}/revision"
+    exigir(leo.post(uno, json={}), 202)
+    _trabajar()
+    hecha = _documento(leo, pid, oid, adjunto)
+    assert (hecha["estado"], hecha["criterios"], hecha["revisar"]) == ("hecha", [], False)
+    _sembrar_criterios("EXP-REVISOR-TARDE", pliego_id)
+    assert _documento(leo, pid, oid, adjunto)["revisar"] is True
+
+    # El proceso muere entre guardar «pendiente» y encolar: no queda ningún trabajo.
+    class Muerto(BaseException):
+        pass
+
+    def morir(*_args: Any, **_kwargs: Any) -> int:
+        raise Muerto
+
+    with monkeypatch.context() as parche:
+        parche.setattr(jobs, "enqueue", morir)
+        with pytest.raises(Muerto):
+            leo.post(uno, json={})
+    assert _documento(leo, pid, oid, adjunto)["estado"] == "pendiente"
+    monkeypatch.setattr(revision_oferta, "_MARGEN_DE_ENCOLADO", timedelta(0))
+    assert _documento(leo, pid, oid, adjunto)["estado"] == "error"
+    exigir(leo.post(uno, json={}), 202)
+    assert _documento(leo, pid, oid, adjunto)["estado"] == "pendiente"
+    _trabajar()
+    assert _documento(leo, pid, oid, adjunto)["estado"] == "hecha"
 
 
 def _guardada(attachment_id: int) -> object:

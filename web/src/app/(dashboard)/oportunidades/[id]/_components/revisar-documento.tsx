@@ -67,7 +67,7 @@ function Resultado({ revision, onVer }: { revision: Revision; onVer: VerCita }) 
     <div className="space-y-4">
       {revision.revisar && (
         <Aviso tone="warning" title="Revísalo otra vez">
-          El precio, el lote o el pliego han cambiado desde esta revisión.
+          Desde esta revisión ha cambiado el precio, el lote, el pliego o sus criterios.
         </Aviso>
       )}
       <p className="text-muted-foreground text-tf-meta">

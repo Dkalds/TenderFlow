@@ -164,7 +164,14 @@ def _control(fila: PursuitRow, contraste: GoNoGoChecklist) -> ControlOferta:
     repo_adjuntos = PursuitAttachmentsRepository()
     adjuntos = repo_adjuntos.list_for_pursuit(pid, organization_id=org)
     revisiones = repo_adjuntos.revisiones([a["id"] for a in adjuntos], organization_id=org)
-    comparado = revision_oferta.base_de(fila, vigentes)
+    # Leer los criterios cuesta: solo si hay una revisión hecha con la que compararlos.
+    comparado = (
+        revision_oferta.base_de(
+            fila, vigentes, revision_oferta.criterios_de(lic, fila["lote_numero"])
+        )
+        if any(r.get("estado") == "hecha" for r in revisiones.values())
+        else ""
+    )
     vigencias = (
         {
             d["sha256"]: d["vigente_hasta"]
@@ -183,7 +190,7 @@ def _control(fila: PursuitRow, contraste: GoNoGoChecklist) -> ControlOferta:
                 nombre=a["filename"],
                 vigente_hasta=hasta,
                 caducado=hasta is not None and hasta < hoy,
-                documento=revision_oferta.leer(revisiones.get(a["id"]), comparado),
+                documento=revision_oferta.leer(a["id"], revisiones.get(a["id"]), comparado),
             )
         )
     base = (

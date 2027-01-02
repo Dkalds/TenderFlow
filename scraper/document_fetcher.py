@@ -802,15 +802,18 @@ def _extract_paginas(
     )
 
 
-def extraer_paginas(content: bytes, declarado: str | None) -> list[PaginaExtraida]:
+def extraer_paginas(
+    content: bytes, declarado: str | None, sin_leer: list[str] | None = None
+) -> list[PaginaExtraida]:
     """Páginas de un binario que **ya se tiene**: ni descarga ni escribe.
 
     El mismo camino que los pliegos —formato por la firma del contenido, no por
     el tipo declarado; OCR si el PDF no trae texto— para quien indexa algo que
     no vive en ``documentos`` (los adjuntos propios de una oportunidad,
-    ``scheduler/worker.py``). Lanza las mismas :class:`DocumentFetchError`.
+    ``scheduler/worker.py``). Lanza las mismas :class:`DocumentFetchError`, y
+    apunta en ``sin_leer`` lo que falta de un ZIP que se lee en parte.
     """
-    return _extract_paginas(content, _resolver_content_type(content, declarado))
+    return _extract_paginas(content, _resolver_content_type(content, declarado), sin_leer)
 
 
 # ── Almacén de objetos (S8.1) ──────────────────────────────────────────────

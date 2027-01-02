@@ -7,9 +7,10 @@ en ``tests/test_escenario_revision_documento.py``.
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Iterator
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from unittest.mock import patch
@@ -63,6 +64,36 @@ def test_plano_conserva_la_longitud() -> None:
     texto = "Ñandú ﬁnal İ ß ª Ç\nÀrea"
     assert len(reglas.plano(texto)) == len(texto)
     assert reglas.plano(texto).endswith("area")
+
+
+@pytest.mark.parametrize(
+    "hostil",
+    [
+        "exp" + " " * 2000 + "(",
+        "1 (" + " " * 2000,
+        "A." * 20_000,
+        "98.765,43 € " * 20_000,
+    ],
+    ids=["expediente", "cantidad", "empresa", "precio repetido"],
+)
+def test_un_documento_hostil_no_congela_el_proceso(hostil: str) -> None:
+    """El worker vive en el proceso de la API: una expresión que se atasca la para entera."""
+    de_formula = [Criterio("Garantía, bolsa de horas, formación, SLA, experiencia y plazos")]
+    m = _material([hostil], "Pliego.", criterios_formula=de_formula)
+    inicio = time.process_time()
+    for regla in (reglas.sobre_de_formulas, reglas.restos, reglas.criterios):
+        regla(m)
+    assert time.process_time() - inicio < 4
+
+
+@pytest.mark.parametrize("nombre", ["Ayuntamiento de Villa{}. ", "expediente {}/2024 "])
+def test_miles_de_nombres_ajenos_no_recorren_el_pliego_miles_de_veces(nombre: str) -> None:
+    pliego = "El Ayuntamiento de Soria licita el servicio. " * 20_000
+    m = _material(["".join(nombre.format(n) for n in range(30_000))], pliego)
+    inicio = time.process_time()
+    hallazgos, _ = reglas.restos(m)
+    assert time.process_time() - inicio < 6
+    assert hallazgos
 
 
 def test_los_importes_dicen_donde_estan() -> None:
@@ -190,6 +221,45 @@ def test_un_precio_redondo_necesita_el_simbolo() -> None:
     assert reglas.sobre_de_formulas(con_euro)[0][0].gravedad == "exclusion"
 
 
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Concepto | Importe (€)\nTotal | 48.000,00",
+        "Total | 48.000,00 | €",
+        "Total | 48.000 | €",
+        "IMPORTE TOTAL DE LA OFERTA (IVA excluido): 48.000,00",
+    ],
+)
+def test_un_precio_redondo_en_una_tabla_se_ve(texto: str) -> None:
+    m = _material([texto], "Pliego.", precio=Decimal("48000"))
+    hallazgo = reglas.sobre_de_formulas(m)[0][0]
+    assert (hallazgo.gravedad, "el precio de tu oferta" in hallazgo.titulo) == ("exclusion", True)
+
+
+def test_un_precio_redondo_dudoso_no_se_calla() -> None:
+    m = _material(["Concepto | Importe (€)\nTotal | 48.000"], "Pliego.", precio=Decimal("48000"))
+    assert _uno(reglas.sobre_de_formulas(m)).gravedad == "revisar"
+    suelto = replace(m, paginas=["Portada", "Atendemos a 48.000 usuarios."])
+    hallazgos, sin_mirar = reglas.sobre_de_formulas(suelto)
+    assert hallazgos == []
+    assert any("48.000" in aviso and "página 2" in aviso for aviso in sin_mirar)
+
+
+@pytest.mark.parametrize(
+    ("texto", "casa"),
+    [
+        ("Coste total: € 52.300,00", True),
+        ("Coste total: EUR 52.300,00", True),
+        ("Perfil | Tarifa (€)\nAnalista | 45,00", True),
+        ("Perfil | Dedicación\nAnalista | 45,00", False),
+        ("El pliego fija 500 € 300 usuarios después.", False),
+    ],
+)
+def test_importes_con_el_simbolo_en_otro_sitio(texto: str, casa: bool) -> None:
+    hallazgos, _ = reglas.sobre_de_formulas(_material([texto], "Penalidad de 500 €."))
+    assert [h.gravedad for h in hallazgos] == (["exclusion"] if casa else [])
+
+
 def test_el_presupuesto_del_pliego_no_es_un_dato_propio() -> None:
     pliego = "Valor estimado: 150.000,00 €. Cuadro de anualidades: 61.000,00"
     texto = "El contrato, de 120.000 €, con valor de 150.000 € y una anualidad de 61.000 €."
@@ -290,6 +360,38 @@ def test_criterios_por_titulo_mencion_y_ausencia() -> None:
     assert (aviso.gravedad, "Metodología de pruebas" in aviso.detalle) == ("puntos", True)
 
 
+_ENTRADAS = ("1. Plan de transición", "2. Seguridad", "3. Equipo")
+
+
+@pytest.mark.parametrize(
+    ("indice", "estado"),
+    [
+        # Word, un conversor que junta los huecos y los puntos separados.
+        ("\n".join(f"{t}\t{n}" for t, n in zip(_ENTRADAS, (5, 9, 12), strict=True)), None),
+        ("\n".join(f"{t} {n}" for t, n in zip(_ENTRADAS, (5, 5, 12), strict=True)), None),
+        ("\n".join(f"{t} . . . . {n}" for t, n in zip(_ENTRADAS, (5, 9, 12), strict=True)), None),
+        ("Índice\n1. Plan de transición y\ncontinuidad 5\n2. Seguridad 9\n3. Equipo 12", None),
+        ("Plan de transición y\ncontinuidad ...... 5\nSeguridad ...... 9\nEquipo ...... 12", None),
+        # Sin números de página no se sabe si es la entrada o el apartado.
+        ("Índice\n1. Plan de transición\n2. Seguridad\n3. Equipo", "dudoso"),
+    ],
+)
+def test_una_entrada_del_indice_no_responde_al_criterio(indice: str, estado: str | None) -> None:
+    (revisado,), _ = reglas.criterios(_material([indice, "Empieza en enero."]))
+    assert revisado.estado == (estado or "no_encontrado")
+    # El apartado de verdad cuenta, aunque vaya en el mismo bloque que el índice.
+    junto = _material([f"{indice}\n\n1. Plan de transición\nEmpieza en enero."])
+    (revisado,), _ = reglas.criterios(junto)
+    assert revisado.estado == (estado or "tratado")
+    assert revisado.cita is not None
+
+
+def test_el_titulo_de_una_tabla_no_es_del_indice() -> None:
+    tabla = "1. Plan de transición\nJefe de proyecto 1\nAnalista 2\nTécnico 2"
+    (revisado,), _ = reglas.criterios(_material([tabla]))
+    assert revisado.estado == "tratado"
+
+
 def test_sin_criterios_se_dice() -> None:
     revisados, sin_mirar = reglas.criterios(_material(["Texto"], criterios_valor=[]))
     assert (revisados, len(sin_mirar)) == ([], 1)
@@ -301,8 +403,8 @@ def test_sin_criterios_se_dice() -> None:
 _PLIEGO = "Ajuntament de Soria. Expediente 2026/SER/0123. Fabricante: Sistemas Base, S.A."
 
 
-def _titulos(texto: str, pliego: str = _PLIEGO) -> list[str]:
-    m = _material([texto], pliego, organizacion="Acme Sistemas SL")
+def _titulos(texto: str, pliego: str = _PLIEGO, **campos: Any) -> list[str]:
+    m = _material([texto], pliego, organizacion="Acme Sistemas SL", **campos)
     return [h.titulo for h in reglas.restos(m)[0]]
 
 
@@ -314,6 +416,17 @@ def _titulos(texto: str, pliego: str = _PLIEGO) -> list[str]:
             "Oferta para el Ayuntamiento de Burgos",
             "Nombras a otro organismo: Ayuntamiento de Burgos",
         ),
+        (
+            "OFERTA PARA EL AYUNTAMIENTO DE BURGOS",
+            "Nombras a otro organismo: AYUNTAMIENTO DE BURGOS",
+        ),
+        ("Oferta para la Junta de Andalucía", "Nombras a otro organismo: Junta de Andalucía"),
+        ("Oferta al Ministerio de Hacienda", "Nombras a otro organismo: Ministerio de Hacienda"),
+        (
+            "Oferta al Servicio Andaluz de Salud",
+            "Nombras a otro organismo: Servicio Andaluz de Salud",
+        ),
+        ("Oferta al Gobierno de Navarra", "Nombras a otro organismo: Gobierno de Navarra"),
         (
             "Acme Sistemas, S.L. Lo presta Servicios Ajenos, S.A.",
             "Nombras a otras empresas: Servicios Ajenos, S.A",
@@ -338,6 +451,8 @@ def test_restos_de_otra_oferta(texto: str, titulo: str) -> None:
     "texto",
     [
         "Expediente 2026-SER-0123 del Ayuntamiento de Soria Plaza Mayor",
+        "MEMORIA PARA EL AYUNTAMIENTO DE SORIA EXPEDIENTE 2026/SER/0123",
+        "El Gobierno del Servicio y la Junta de Gobierno del proyecto",
         "Acme Sistemas, S.L. y Sistemas Base, S.A.",
         "Referencias: migración para el Ayuntamiento de Burgos, expediente 2024/SER/0999",
         "Certificado válido hasta el 12/03/2029",
@@ -346,6 +461,24 @@ def test_restos_de_otra_oferta(texto: str, titulo: str) -> None:
 )
 def test_lo_que_no_es_un_resto(texto: str) -> None:
     assert _titulos(texto) == []
+
+
+def test_un_expediente_no_se_confunde_con_el_trozo_de_una_fecha() -> None:
+    ajeno = ["Citas un expediente que no es el de este pliego"]
+    assert _titulos("Expediente 12/2024", "Publicado el 10/12/2024.") == ajeno
+    assert _titulos("Expediente 2/2024", "Expediente 12/2024") == ajeno
+    assert _titulos("Expediente 12/2024", "Publicado el 10/12/2024. Expte. nº12/2024") == []
+
+
+def test_el_expediente_del_anuncio_es_el_propio_aunque_el_pliego_no_lo_diga() -> None:
+    texto, pliego = "Expediente 2026/SER/0777", "Pliego sin número de expediente."
+    assert len(_titulos(texto, pliego)) == 1
+    assert _titulos(texto, pliego, expediente="2026/SER/0777") == []
+
+
+def test_se_dice_que_organismos_no_reconoce() -> None:
+    _, sin_mirar = reglas.restos(_material(["Texto"], "Pliego."))
+    assert any("siglas" in aviso for aviso in sin_mirar)
 
 
 # ── El modelo ────────────────────────────────────────────────────────────────
@@ -363,7 +496,7 @@ def _con_modelo(respuesta: object, **cambios: Any) -> tuple[list[CriterioDocumen
             raise respuesta
         yield json.dumps(respuesta)
 
-    m = _material(_MEMORIA, **cambios)
+    m = _material(**{"paginas": _MEMORIA, **cambios})
     criterios = [
         CriterioDocumento(nombre="Plan de transición", estado="tratado"),
         CriterioDocumento(nombre="Aseguramiento de la calidad", estado="no_encontrado"),
@@ -424,6 +557,24 @@ def test_lo_que_no_se_puede_verificar_no_cuenta(propuesta: object) -> None:
 
 
 @pytest.mark.usefixtures("_ia_encendida")
+@pytest.mark.parametrize(
+    ("paginas", "aviso"),
+    [(["a" * 190] * 300, "solo ha leído hasta la página"), (["a" * 70_000], "no ha podido leer")],
+    ids=["muchas cortas", "una enorme"],
+)
+def test_lo_que_no_cabe_en_la_llamada_se_dice(paginas: list[str], aviso: str) -> None:
+    from llm.prompts import MAX_CONTEXT_CHARS_EXTRACTION, build_context_block
+
+    _, avisos = _con_modelo({"criterios": []}, paginas=paginas)
+    assert aviso in avisos[0]
+    # Lo que el aviso da por leído llega entero.
+    pedido = _con_modelo.pedido  # type: ignore[attr-defined] -- lo pone el doble
+    if pedido is not None:
+        bloque = build_context_block(pedido["docs"], [], max_chars=MAX_CONTEXT_CHARS_EXTRACTION)
+        assert "[contexto truncado]" not in bloque
+
+
+@pytest.mark.usefixtures("_ia_encendida")
 def test_si_el_modelo_falla_lo_demas_sigue() -> None:
     criterios, avisos = _con_modelo(RuntimeError("sin red"))
     assert criterios[1].estado == "no_encontrado"
@@ -441,8 +592,39 @@ def test_marca_para_revisar_si_cambia_lo_comparado() -> None:
         sha256="a" * 64,
         base="antes",
     ).model_dump(mode="json")
-    misma, otra = revisor.leer(hecha, "antes"), revisor.leer(hecha, "ahora")
+    misma, otra = revisor.leer(3, hecha, "antes"), revisor.leer(3, hecha, "ahora")
     assert misma is not None
     assert otra is not None
     assert (misma.revisar, otra.revisar) == (False, True)
-    assert revisor.leer(None, "ahora") is None
+    assert revisor.leer(3, None, "ahora") is None
+
+
+@pytest.mark.parametrize(
+    ("edad", "con_trabajo", "estado"),
+    [
+        (timedelta(hours=1), True, "pendiente"),
+        (timedelta(hours=1), False, "error"),
+        # Recién pedida: se guarda un instante antes de encolarla.
+        (timedelta(seconds=5), False, "pendiente"),
+    ],
+)
+def test_un_pendiente_sin_trabajo_vivo_no_se_queda_colgado(
+    edad: timedelta, con_trabajo: bool, estado: str
+) -> None:
+    pendiente = RevisionDocumento(
+        estado="pendiente",
+        sobre="juicio_valor",
+        creada_at=datetime.now(UTC) - edad,
+        sha256="a" * 64,
+    ).model_dump(mode="json")
+    with patch("services.jobs.job_activo", return_value=object() if con_trabajo else None):
+        leida = revisor.leer(3, pendiente, "")
+    assert leida is not None
+    assert (leida.estado, leida.error is None) == (estado, estado == "pendiente")
+
+
+def test_la_huella_cambia_con_los_criterios() -> None:
+    fila: Any = {"licitacion_id": "L", "lote_numero": None, "offer_price_eur": None}
+    sin_ficha = revisor.base_de(fila, [], ([], []))
+    con_ficha = revisor.base_de(fila, [], ([Criterio("Plan de transición")], []))
+    assert sin_ficha != con_ficha

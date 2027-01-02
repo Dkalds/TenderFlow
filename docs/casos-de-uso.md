@@ -1231,10 +1231,13 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   fórmula. Compara las páginas con el máximo que fija el pliego, mira si cada criterio
   tiene respuesta y avisa de otro expediente, otro organismo o una vigencia vencida.
 - Lo que no se pudo mirar se dice: un documento escaneado, un pliego sin leer, un límite
-  que no se encontró. La letra y el interlineado se citan, pero no se miden. Sin
-  hallazgos no dice que la oferta esté bien.
-- Si cambian el precio, el lote o el pliego, pide revisarlo otra vez. Otra versión del
-  fichero es otro adjunto y empieza sin revisar.
+  que no se encontró, el fichero de un ZIP que no se abre o las cabeceras de un Word. La
+  letra y el interlineado se citan, pero no se miden. Sin hallazgos no dice que la oferta
+  esté bien.
+- Una cifra redonda igual al precio, sin el símbolo del euro, sale para comprobarla.
+- Si cambian el precio, el lote, el pliego o sus criterios, pide revisarlo otra vez. Otra
+  versión del fichero es otro adjunto y empieza sin revisar.
+- Si la revisión se queda a medias, sale como fallida y se puede volver a pedir.
 - Donde está permitido, puede marcar que la IA busque los criterios que no aparecen;
   solo vale una respuesta cuya cita esté, literal, en el documento.
 
