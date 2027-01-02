@@ -2,11 +2,11 @@
 import type { Schemas } from "@/lib/api-types";
 import { medidas } from "@/lib/medidas";
 import { cn } from "@/lib/utils";
-import { dinero, mayuscula } from "../../_lib/cumbre";
+import { dinero, ganadasSinImporte, mayuscula } from "../../_lib/cumbre";
 import { mesSiguiente, previstosPorAnio, type PrevistosDelAnio } from "../../_lib/previstos";
 import { Muestra } from "./capa";
 
-function Anio({ anio, cerrado, cifra, meses, frase }: PrevistosDelAnio) {
+function Anio({ anio, cerrado, cifra, sinImporte, meses, frase }: PrevistosDelAnio) {
   const mayor = Math.max(cifra, ...meses.map(({ valor }) => valor), 1);
   const pct = (valor: number) => `${(valor / mayor) * 100}%`;
   const raya = cerrado ? "bg-primary" : "bg-foreground";
@@ -15,6 +15,9 @@ function Anio({ anio, cerrado, cifra, meses, frase }: PrevistosDelAnio) {
       <h3 id={`previstos-${anio}`} className="font-display text-tf-title font-semibold text-balance">
         {frase}
       </h3>
+      {sinImporte > 0 ? (
+        <p className="text-tf-body text-muted-foreground mt-1">{ganadasSinImporte(sinImporte)}</p>
+      ) : null}
       <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1">
         <Muestra className="bg-foreground/12 h-4 w-5.5 rounded-sm">Lo que decías cada mes</Muestra>
         <Muestra className={cn("h-4 w-1", raya)}>{cerrado ? "Lo que ganaste" : "Lo que cuentas hoy"}</Muestra>

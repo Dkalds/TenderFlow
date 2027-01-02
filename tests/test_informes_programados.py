@@ -159,8 +159,37 @@ def test_el_informe_dice_como_va_el_anio_y_que_espera_resultado(equipo: tuple[in
 
     assert "Así va 2026" in texto
     assert "Ganado 250.000 € · 25 % de 1.000.000 € · 1 ganada sin importe" in texto
-    assert "Acabarías en 250.050 €" in texto
     assert "Presentadas sin resultado 1" in texto
+    # Con dos cierres, Dirección no dice en qué acabaría: el correo tampoco.
+    assert "Acabarías en" not in texto
+    for n in range(3):
+        _pursuit(equipo, f"PER-{n}", status="lost", outcome="lost", closed_at=ganada["closed_at"])
+    assert "Acabarías en 250.050 €" in texto_desde_html(
+        render_html(construir(equipo[1], ahora=AHORA))
+    )
+
+
+@pytest.mark.parametrize(
+    ("ganado", "ganado_dice", "acabaria"),
+    [
+        (996_000, "99 % de 1.000.000 €", True),  # redondea al 100 %, y faltan 4.000 €
+        (1_200_000, "120 % de 1.000.000 €", False),  # cumplido: lo que venga no cambia nada
+    ],
+)
+def test_el_objetivo_solo_sale_cumplido_si_lo_esta(
+    equipo: tuple[int, int], ganado: float, ganado_dice: str, acabaria: bool
+) -> None:
+    cerrada = {"closed_at": "2026-03-02T00:00:00+00:00"}
+    _pursuit(equipo, "ANI-1", status="won", outcome="won", awarded_amount_eur=ganado, **cerrada)
+    for n in range(4):
+        _pursuit(equipo, f"PER-{n}", status="lost", outcome="lost", **cerrada)
+    _pursuit(equipo, "ANI-2", status="submitted", fecha_limite="2026-08-01", offer_price_eur=1_000)
+    OrganizationRepository().update_settings(equipo[1], {"objetivo_anual_eur": 1_000_000})
+
+    texto = texto_desde_html(render_html(construir(equipo[1], ahora=AHORA)))
+
+    assert ganado_dice in texto
+    assert ("Acabarías en" in texto) is acabaria
 
 
 def test_sin_nada_que_decir_del_anio_el_apartado_no_sale(equipo: tuple[int, int]) -> None:

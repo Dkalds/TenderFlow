@@ -65,7 +65,9 @@ def guardar_previstos_del_mes(hoy: date | None = None) -> int:
             with tenant_scope(organization_id):
                 filas = PursuitRepository().metric_rows(organization_id)
                 anio = anio_de(organization_id, filas, dia)
-                if total := round(anio.ganado_eur + anio.previsto_eur, 2):
+                # shortcut: si falla la lectura de lo que tarda cada órgano, se guarda el
+                # previsto sin esa corrección, no guardarlo si deja de ser algo puntual.
+                if total := anio.fin_previsto_eur:
                     previstos_mensuales.guardar(organization_id, mes, total)
                     guardados += 1
         except Exception:

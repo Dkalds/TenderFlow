@@ -198,8 +198,9 @@ describe("Dirección › Resultado", () => {
     expect(screen.getByText(/^950\.000\s€ en 2025\. El de este año no cambia\.$/)).toBeInTheDocument();
     fireEvent.click(boton("Guardar objetivo"));
     await waitFor(() =>
-      expect(apiMutate).toHaveBeenCalledWith("PUT", "/api/v1/organizations/21/settings?objetivo_anio=2025", {
+      expect(apiMutate).toHaveBeenCalledWith("PUT", "/api/v1/organizations/21/settings", {
         objetivo_anual_eur: 950000,
+        objetivo_anio: 2025,
       }),
     );
     // La ventana es la misma para lo de abajo, y acaba con el año.
@@ -241,6 +242,15 @@ describe("Dirección › Resultado", () => {
     expect(await screen.findByRole("heading", { name: /^Se te acaba un contrato antes/ })).toBeInTheDocument();
     expect(screen.getByText("No tiene la renovación preparada.")).toBeInTheDocument();
     cleanup();
+
+    // Es de hoy: al mirar un año que ya acabó no pinta nada.
+    const pasado = { objetivo: { ...OBJETIVO, anio: 2025 }, cumbre: { ...CUMBRE, hoy: "2025-12-31" } };
+    contratos(3, 2, { cumbre: CUMBRE, objetivo: OBJETIVO, anio_anterior: pasado });
+    await screen.findByText(/Se te acaban 3 contratos/);
+    fireEvent.click(boton(/^Ver 2025/));
+    await waitFor(() => expect(screen.queryByText(/Se te acaba/)).toBeNull());
+    cleanup();
+    irA("/direccion");
 
     contratos(0, 0);
     await screen.findByRole("navigation", { name: "Más preguntas, en Detalle" });
@@ -469,8 +479,9 @@ describe("Dirección › Resultado", () => {
     fireEvent.click(boton("Guardar objetivo"));
 
     await waitFor(() =>
-      expect(apiMutate).toHaveBeenCalledWith("PUT", "/api/v1/organizations/21/settings?objetivo_anio=2026", {
+      expect(apiMutate).toHaveBeenCalledWith("PUT", "/api/v1/organizations/21/settings", {
         objetivo_anual_eur: 1500000,
+        objetivo_anio: 2026,
       }),
     );
   });
@@ -555,7 +566,8 @@ describe("Dirección › Detalle", () => {
 
   it("enseña lo que se preveía cada mes, frente a cómo acabó el año y a lo que se cuenta hoy", async () => {
     const mes = (fecha: string, fin_previsto_eur: number) => ({ mes: fecha, fin_previsto_eur });
-    const anio_anterior = { objetivo: { ...OBJETIVO, anio: 2025, ganado_eur: 900000 }, cumbre: CUMBRE };
+    const suyo = { ...OBJETIVO, anio: 2025, ganado_eur: 900000, ganadas_sin_importe: 2 };
+    const anio_anterior = { objetivo: suyo, cumbre: CUMBRE };
     const extra = { cumbre: CUMBRE, objetivo: OBJETIVO, probabilidades_etapa: [] };
     pintarCapa("previsto", {
       ...extra,
@@ -565,6 +577,8 @@ describe("Dirección › Detalle", () => {
     expect(
       await screen.findByRole("heading", { name: /^En marzo de 2025 decías 1,2\sM\s?€ y acabaste en 900\.000\s€$/ }),
     ).toBeInTheDocument();
+    // Lo que falta en esa cifra, dicho: si no, el previsto parecería fallar más.
+    expect(screen.getByText("2 ganadas no tienen importe y no suman.")).toBeInTheDocument();
     const pasado = screen.getByRole("list", { name: "Previsto de cada mes de 2025" });
     expect(within(pasado).getAllByRole("listitem")).toHaveLength(2);
     expect(

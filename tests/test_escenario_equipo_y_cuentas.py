@@ -8,6 +8,7 @@ from datetime import UTC, datetime, time, timedelta
 
 import pytest
 
+from services.previsto_mensual import guardar_previstos_del_mes
 from shared.dates import hoy_peninsular
 from tests.escenarios import PASSWORD, abrir_sesion, sembrar_licitacion
 from tests.recorridos import (
@@ -19,6 +20,7 @@ from tests.recorridos import (
     maquina,
     mover,
     navegador,
+    presentar,
 )
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
@@ -353,6 +355,64 @@ def test_cu24_direccion_ve_la_carga_y_la_actividad_del_equipo(client, api_db):
     # El cuadro de Dirección es para quien dirige: una miembro no entra.
     exigir(tecnica.get("/pursuits/direccion", params=en), 403)
     exigir(tecnica.get("/pursuits/direccion/carga", params=en), 403)
+
+
+def test_cu24_direccion_corrige_el_anio_cerrado_y_ve_lo_que_vence_y_lo_que_preveia(client, api_db):
+    """CU-24 — el objetivo del año pasado, los contratos que se acaban y el previsto de cada mes."""
+    hoy = hoy_peninsular()
+    sembrar_licitacion("EXP-ANIO-1", "Soporte SAP")
+    jefa = abrir_sesion("jefa@example.com", client, nombre="Julia Jefa")
+    oid = crear_equipo(jefa, "Equipo de Dirección")
+    en = {"organization_id": oid}
+    ajustes = f"/organizations/{oid}/settings"
+
+    def cuadro() -> dict:
+        return exigir(jefa.get("/pursuits/direccion", params=en))
+
+    # El año pasado ganó algo: sin ningún cierre no hay año que enseñar.
+    sembrar_licitacion("EXP-ANIO-0", "Oficina técnica")
+    entonces = f"{hoy.year - 1}-06-01T10:00:00+00:00"
+    insertar(
+        "pursuits",
+        licitacion_id="EXP-ANIO-0",
+        organization_id=oid,
+        status="won",
+        outcome="won",
+        awarded_amount_eur=200_000,
+        identified_at=entonces,
+        closed_at=entonces,
+        created_at=entonces,
+        updated_at=entonces,
+    )
+
+    # Pone el objetivo de este año y luego corrige el del pasado: cada uno se queda con el suyo.
+    exigir(jefa.put(ajustes, json={"objetivo_anual_eur": 500_000}))
+    pasado = {"objetivo_anual_eur": 300_000, "objetivo_anio": hoy.year - 1}
+    assert exigir(jefa.put(ajustes, json=pasado))["objetivo_anual_eur"] == 500_000
+    visto = cuadro()
+    assert visto["objetivo"]["objetivo_eur"] == 500_000
+    assert visto["anio_anterior"]["objetivo"]["objetivo_eur"] == 300_000
+
+    # Gana un contrato que termina en tres meses y no tiene renovación.
+    pid = abrir_oportunidad(jefa, "EXP-ANIO-1", oid)["id"]
+    presentar(jefa, pid, oid=oid, offer_price_eur=120_000)
+    mover(jefa, pid, oid=oid, status="won", awarded_amount_eur=120_000)
+    (contrato,) = exigir(jefa.get("/pursuits/cartera", params=en))
+    fin = {"fecha_fin": (hoy + timedelta(days=90)).isoformat()}
+    exigir(jefa.patch(f"/pursuits/cartera/{contrato['id']}", params=en, json=fin))
+    vence = exigir(jefa.get("/pursuits/cartera/resumen", params=en))
+    assert (vence["vencen_6_meses"], vence["vencen_6_meses_importe_eur"]) == (1, 120_000)
+    assert vence["sin_renovacion_preparada"] == 1
+
+    # El trabajo del mes guarda su previsto, y Dirección lo enseña con la misma cifra.
+    assert guardar_previstos_del_mes() == 1
+    visto = cuadro()
+    assert visto["previstos"] == [
+        {
+            "mes": hoy.replace(day=1).isoformat(),
+            "fin_previsto_eur": visto["cumbre"]["fin_previsto_eur"],
+        }
+    ]
 
 
 def test_cu24_pasar_una_oferta_no_pisa_a_quien_la_movio(client, api_db):
