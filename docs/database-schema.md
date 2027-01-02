@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2027-01-02
 
-Revisión Alembic aplicada: `v246_gasto_ia_diario`.
+Revisión Alembic aplicada: `v247_certificados_ens`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -32,8 +32,8 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Seguimiento y notificaciones | 14 | 174 | 44 |
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
-| Otras | 38 | 315 | 49 |
-| **Total** | **131** | **1254** | **268** |
+| Otras | 39 | 325 | 50 |
+| **Total** | **132** | **1264** | **269** |
 
 ## Licitaciones y fuente
 
@@ -1805,6 +1805,25 @@ Claves: `PRIMARY KEY (id)`
 Claves: `PRIMARY KEY (id)`
 
 Índices: `idx_asistente_feedback_created`, `idx_asistente_feedback_hash`
+
+### `certificados_ens`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `certificado_id` | `text` | no |
+| `nif` | `text` | no |
+| `nombre` | `text` | no |
+| `domicilio` | `text` | sí |
+| `localidad` | `text` | sí |
+| `web` | `text` | sí |
+| `categoria` | `text` | no |
+| `concedido_en` | `date` | no |
+| `caduca_en` | `date` | no |
+| `leido_en` | `timestamp with time zone` | no |
+
+Claves: `PRIMARY KEY (certificado_id)`
+
+Índices: `idx_certificados_ens_nif`
 
 ### `client_errors`
 

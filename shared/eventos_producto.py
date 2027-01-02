@@ -45,7 +45,7 @@ PROPIEDADES: Final[Mapping[str, tuple[str, ...]]] = {
     "licitacion_seguida": ("accion",),
     "pursuit_creado": ("primera_vez", "origen"),
     "pursuit_estado_cambiado": ("estado", "motivo"),
-    "perfil_configurado": ("primera_vez", "nivel"),
+    "perfil_configurado": ("primera_vez", "nivel", "alta", "alta_desde"),
     "onboarding_ocultado": ("progreso",),
     "regla_creada": ("primera_vez", "ruido_avisado"),
     "asistente_usado": ("modo", "ambito", "resultado", "n_expedientes"),

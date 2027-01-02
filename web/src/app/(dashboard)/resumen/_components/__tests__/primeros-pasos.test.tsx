@@ -37,6 +37,7 @@ vi.mock("@/lib/analytics", () => ({ primeraVez: () => false, registrarEvento: vi
 
 import { estaDescartado } from "@/components/onboarding/descarte";
 import { registrarEvento } from "@/lib/analytics";
+import { useOrganizationStore } from "@/lib/organization-store";
 import { PrimerosPasos, usePrimerosPasos } from "../primeros-pasos";
 
 const ORGANIZACIONES = "/api/v1/organizations";
@@ -81,9 +82,10 @@ const CUENTA_NUEVA = {
 
 /** Lo que hace la vista con los pasos: decidir dónde van y pintarlos si toca. */
 function Pantalla({ onDescartar = () => {} }: { onDescartar?: () => void }) {
-  const { banda, comprobando, enLugarDePuertas } = usePrimerosPasos();
+  const { banda, comprobando, enLugarDePuertas, preguntarNif } = usePrimerosPasos();
   return (
     <>
+      <span data-testid="nif">{preguntarNif ? "sí" : "no"}</span>
       <output>{comprobando ? "las puertas esperan" : enLugarDePuertas ? "sin puertas" : "con puertas"}</output>
       {banda && <PrimerosPasos {...banda} onDescartar={onDescartar} />}
     </>
@@ -110,6 +112,7 @@ const noApareceLaBanda = () =>
 
 beforeEach(() => {
   window.localStorage.clear();
+  useOrganizationStore.setState({ activeOrganizationId: null, ultimaPorDefecto: undefined });
   backend.respuestas = { ...CUENTA_NUEVA };
   backend.fallan.clear();
   backend.cuelgan.clear();
@@ -240,6 +243,52 @@ describe("PrimerosPasos", () => {
     await noApareceLaBanda();
 
     for (const ruta of [CAPACIDADES, NIFS, REGLAS, PURSUITS]) expect(rutasPedidas()).not.toContain(ruta);
+  });
+});
+
+/**
+ * El NIF solo se le pregunta a quien entra sin empresa y sin nada hecho: con algo
+ * hecho, con otra organización o sin saberlo, la pantalla es la de siempre.
+ */
+describe("a quién se le pregunta el NIF", () => {
+  const PERSONAL = comoRol("owner", true);
+  const equipo = { id: 2, name: "Acme", role: "member", is_personal: false };
+  const pregunta = () => screen.getByTestId("nif").textContent;
+
+  it("a una cuenta vacía con solo su espacio personal", async () => {
+    Object.assign(backend.respuestas, PERSONAL);
+    pintar();
+    await esperarResuelto(0);
+    expect(pregunta()).toBe("sí");
+  });
+
+  it.each<[string, object, string]>([
+    ["una oportunidad", { ...PERSONAL, ...conPursuits(1) }, "1 de 3 hechos"],
+    ["una alerta", { ...PERSONAL, ...conRegla(true) }, "1 de 3 hechos"],
+    // Con la personal elegida: es la que se está mirando, y aun así ya tiene empresa.
+    ["otra organización", { [ORGANIZACIONES]: [...PERSONAL[ORGANIZACIONES], equipo] }, "0 de 3 hechos"],
+  ])("no, con %s", async (_caso, respuestas, progreso) => {
+    useOrganizationStore.setState({ activeOrganizationId: 1 });
+    Object.assign(backend.respuestas, respuestas);
+    pintar();
+    await screen.findByText(progreso);
+    expect(pregunta()).toBe("no");
+  });
+
+  it.each(["cuelgan", "fallan"] as const)("no, si las alertas %s: no se sabe si está vacía", async (modo) => {
+    Object.assign(backend.respuestas, PERSONAL);
+    backend[modo].add(REGLAS);
+    pintar();
+    await screen.findByText("0 de 3 hechos · 1 sin comprobar");
+    expect(pregunta()).toBe("no");
+  });
+
+  it("no, si ya dijo «Ahora no» en este navegador", async () => {
+    window.localStorage.setItem("lsap:v1:onboarding-nif-oculto", "true");
+    Object.assign(backend.respuestas, PERSONAL);
+    pintar();
+    await esperarResuelto(0);
+    expect(pregunta()).toBe("no");
   });
 });
 
