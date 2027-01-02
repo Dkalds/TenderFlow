@@ -58,7 +58,7 @@ export const PALABRAS_VACIAS: ReadonlySet<string> = new Set(
     "cerradas cerrados cerraron se adjudicadas adjudicados adjudicaron publicadas publicados publicaron " +
     "euros eur € cierran cierren cierra cierre plazo antes hasta desde sobre entre tambien sea sean este esten " +
     "nada busco quiero dame ver contar me interesa interesan incluya incluyan incluyendo incluidas " +
-    "presupuesto importe valor superior inferior procedimiento"
+    "presupuesto importe valor superior inferior procedimiento tenga tengan tiene tienen"
   ).split(" "),
 );
 

@@ -14,19 +14,23 @@ import { cn } from "@/lib/utils";
 export function InputImporte({
   valor,
   onCambiar,
+  leer = importeDeTexto,
   className,
   ...props
 }: Omit<React.ComponentProps<typeof Input>, "type" | "value" | "onChange"> & {
-  valor: number | null;
+  /** `undefined`, si el dueño distingue de un campo vacío lo que no se entiende: lo escrito se queda. */
+  valor: number | null | undefined;
   /** `null` con el campo vacío o con algo que no es un importe. */
-  onCambiar: (importe: number | null) => void;
+  onCambiar: (importe: number | null, texto: string) => void;
+  /** Cómo se lee lo escrito, si admite más que cifras: «100 mil». */
+  leer?: (texto: string) => number | null;
 }) {
   const [texto, setTexto] = React.useState(textoDeImporte(valor));
   const [previo, setPrevio] = React.useState(valor);
   if (valor !== previo) {
     setPrevio(valor);
     // Lo que se está tecleando no se reescribe; lo que cambia desde fuera, sí.
-    if (importeDeTexto(texto) !== valor) setTexto(textoDeImporte(valor));
+    if (valor !== undefined && leer(texto) !== valor) setTexto(textoDeImporte(valor));
   }
   return (
     <Input
@@ -34,11 +38,11 @@ export function InputImporte({
       inputMode="decimal"
       autoComplete="off"
       className={cn("aria-invalid:border-destructive", className)}
-      aria-invalid={(texto.trim() !== "" && importeDeTexto(texto) == null) || undefined}
+      aria-invalid={(texto.trim() !== "" && leer(texto) == null) || undefined}
       value={texto}
       onChange={(event) => {
         setTexto(event.target.value);
-        onCambiar(importeDeTexto(event.target.value));
+        onCambiar(leer(event.target.value), event.target.value);
       }}
     />
   );

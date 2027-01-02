@@ -2,73 +2,18 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { CornerDownLeft, Search } from "lucide-react";
-import { useDebounce } from "@/hooks/use-debounce";
-import { useMetaFilters, type MetaFilters } from "@/hooks/use-meta-filters";
 import type { Plazo } from "@/lib/plazo-licitaciones";
-import { aplica, DIMENSION } from "../../_lib/en-plazo/catalogo";
 import { EJEMPLOS } from "../../_lib/en-plazo/ejemplos";
 import { conPlazo } from "../../_lib/en-plazo/estado";
-import { DIMENSIONES, pasa, SIN_DATO, sinColumnas, type Dimension, type Filtros } from "../../_lib/en-plazo/filtros";
+import { sinColumnas, type Filtros } from "../../_lib/en-plazo/filtros";
 import { escribirFiltros, MAX_TEXTO } from "../../_lib/en-plazo/filtros-url";
 import { leerFrase, sumarLectura } from "../../_lib/en-plazo/frase";
 import { cuantas } from "../../_lib/en-plazo/orden";
-import { completar, juntarTerminos, terminosDe, type Propuesta, type Termino } from "../../_lib/en-plazo/terminos";
+import { completar, juntarTerminos, type Propuesta, type Termino } from "../../_lib/en-plazo/terminos";
 import { NOMBRE_COLUMNA, trozos } from "../../_lib/en-plazo/titular";
-import { useCasan } from "../../_hooks/use-en-plazo";
+import { claveDe, useCuantasDejan, useTerminos } from "../../_hooks/use-campo-frase";
 import type { Mesa } from "../../_hooks/use-mesa";
 import { enfocarTitular } from "./titular";
-
-/** Lo que se puede pedir aunque hoy no haya ninguna: «negociado» no es un texto que buscar, es un filtro a cero. */
-const DEL_CATALOGO: Partial<Record<Dimension, (meta: MetaFilters) => readonly string[]>> = {
-  ccaa: (meta) => meta.ccaa,
-  provincia: (meta) => (meta.provincia ?? []).map(({ nombre }) => nombre),
-  tipo: (meta) => (meta.tipo_contrato ?? []).map(({ codigo }) => codigo),
-  procedimiento: (meta) => (meta.procedimiento ?? []).map(({ codigo }) => codigo),
-};
-
-const claveDe = ({ d, valor }: { d: Dimension; valor: string }) => `${d}:${valor}`;
-
-/** Los nombres que entiende el campo y cuántas de las licitaciones que se enseñan hay de cada uno. */
-function useTerminos({ todas, rotulo, comunidadDe, estado: { plazo } }: Mesa) {
-  const meta = useMetaFilters().data;
-  return useMemo(() => {
-    const peso = new Map<string, number>();
-    const terminos = DIMENSIONES.filter((d) => DIMENSION[d].seEscribe && aplica(d, plazo)).flatMap((d): Termino[] => {
-      const suyos = new Map<string, number>();
-      for (const fila of todas) for (const valor of fila.valores[d]) suyos.set(valor, (suyos.get(valor) ?? 0) + 1);
-      for (const [valor, n] of suyos) peso.set(claveDe({ d, valor }), n);
-      const valores = new Set([...((meta && DEL_CATALOGO[d]?.(meta)) ?? []), ...suyos.keys()]);
-      valores.delete(SIN_DATO);
-      // «Madrid» es la comunidad, que trae también las que no dicen su provincia: dos propuestas iguales sobran.
-      if (d === "provincia") for (const [suya, comunidad] of comunidadDe) if (suya === comunidad) valores.delete(suya);
-      return terminosDe(
-        d,
-        [...valores].map((valor) => ({ valor, nombre: rotulo(d, valor) })),
-      );
-    });
-    return { terminos, pesoDe: (termino: Termino) => peso.get(claveDe(termino)) ?? 0 };
-  }, [todas, rotulo, comunidadDe, meta, plazo]);
-}
-
-/** Con menos letras casa media lista, y no dice nada. */
-const MINIMO_TEXTO = 3;
-
-/** Cuántas dejarían estos filtros. El texto lo cuenta el servidor, al dejar de escribir; mientras no se sabe, `null`. */
-function useCuantasDejan({ todas, estado, cargando }: Mesa, filtros: Filtros, activo: boolean): number | null {
-  const q = useDebounce(activo ? filtros.q : "", 400);
-  const buscable = q.length >= MINIMO_TEXTO;
-  const { etiqueta } = filtros;
-  // Sin nada nuevo que buscar se pide lo que ya tiene la lista.
-  const texto = useCasan({ q: buscable ? q : estado.filtros.q, etiqueta }, estado.plazo);
-  const casan = useMemo(() => (texto.data ? new Set(texto.data) : null), [texto.data]);
-  return useMemo(() => {
-    if (!activo || cargando) return null;
-    const busca = Boolean(filtros.q || etiqueta);
-    const pedido = filtros.q === (buscable ? q : estado.filtros.q);
-    if (busca && (!casan || !pedido || texto.isPlaceholderData)) return null;
-    return todas.filter((fila) => (!busca || casan!.has(fila.id)) && pasa(fila, filtros)).length;
-  }, [activo, cargando, filtros, etiqueta, buscable, q, estado.filtros.q, casan, texto.isPlaceholderData, todas]);
-}
 
 type TeclaDelCampo = React.KeyboardEvent<HTMLInputElement | HTMLButtonElement>;
 
@@ -89,7 +34,7 @@ const OPCION =
 /**
  * Escribir el filtro en vez de montarlo. Mientras se escribe completa los nombres, dice
  * qué ha entendido, qué va a buscar como texto y cuántas quedarían; al pulsar Intro se
- * suma a los filtros que hubiera.
+ * suma a los filtros que hubiera. Lo que no se entiende se queda en el campo para corregirlo.
  */
 export function CampoFrase({ mesa }: { mesa: Mesa }) {
   const { rotulo, hoy, estado, filtrar, rectificar, comunidadDe, retomado, faltan, sobrantes } = mesa;
@@ -118,7 +63,12 @@ export function CampoFrase({ mesa }: { mesa: Mesa }) {
   );
   // Si pide las de otro plazo, no están aquí para contarlas.
   const enEste = (lectura.plazo ?? plazo) === plazo;
-  const n = useCuantasDejan(mesa, deja, abierto && escrito !== "" && enEste);
+  // Las de otro plazo traen otros nombres: qué es cada cosa se sabrá cuando lleguen.
+  const { q } = lectura.filtros;
+  const busco = enEste ? [q] : [q, lectura.noEntiendo];
+  const noEntiendo = enEste ? lectura.noEntiendo : "";
+  const aplicable = entendido.length > 0 || q !== "";
+  const n = useCuantasDejan(mesa, deja, abierto && aplicable && enEste);
 
   // El texto buscado vuelve al campo para corregirlo, en vez de escribirlo otra vez entero.
   const [vez, setVez] = useState(retomado.vez);
@@ -149,19 +99,25 @@ export function CampoFrase({ mesa }: { mesa: Mesa }) {
       // Con los nombres de antes también: un órgano sin ninguna cerrada sigue siendo ese órgano.
       const lectura = leerFrase(frase.texto, juntarTerminos(frase.ya, terminos), hoy, plazo);
       rectificar(sumarLectura(frase.sobre, lectura));
+      // Salvo que ya se esté escribiendo otra cosa.
+      if (lectura.noEntiendo) setFrase((escrita) => escrita || lectura.noEntiendo);
     }
   }, [plazo, mesa.cargando, mesa.error, estado.filtros, terminos, hoy, rectificar]);
 
   const aplicar = (texto: string) => {
-    // Lo que se ha pulsado desaparece con el desplegable.
-    if (document.activeElement !== campo.current) enfocarTitular();
     const leida = leerFrase(texto, terminos, hoy, plazo);
     const sobre = conPlazo({ ...estado, filtros: base }, leida.plazo ?? plazo, hoy).filtros;
     aMedias.current = leida.plazo && leida.plazo !== plazo ? { texto, plazo: leida.plazo, sobre, ya: terminos } : null;
+    const queda = aMedias.current ? "" : leida.noEntiendo;
+    setAbierto(queda !== "");
+    if (queda) campo.current?.focus();
+    // Lo que se ha pulsado desaparece con el desplegable.
+    else if (document.activeElement !== campo.current) enfocarTitular();
+    // Nada que aplicar: lo escrito sigue donde estaba.
+    if (queda && !aplicable) return;
     filtrar(sumarLectura(base, leida), leida.plazo ?? undefined);
-    setFrase("");
+    setFrase(queda);
     setCorrige(false);
-    setAbierto(false);
   };
   const completarCon = ({ d, valor, desde }: Propuesta) => {
     setFrase(`${frase.normalize("NFC").slice(0, desde)}${rotulo(d, valor)} `);
@@ -201,6 +157,7 @@ export function CampoFrase({ mesa }: { mesa: Mesa }) {
         {abierto &&
           escrito &&
           [
+            noEntiendo && `no entiendo «${noEntiendo}»`,
             propuestas.length > 0 && cuantas(propuestas.length, "propuesta", "propuestas"),
             n != null && `${n === 1 ? "quedaría" : "quedarían"} ${cuantas(n)}`,
           ]
@@ -256,23 +213,29 @@ export function CampoFrase({ mesa }: { mesa: Mesa }) {
                     {entendido.map(({ union, texto }) => `${union} ${texto}`.trim()).join(", ")}
                   </p>
                 )}
-                {lectura.filtros.q && (
+                {busco.some(Boolean) && (
                   <p>
-                    {/* Las de otro plazo traen otros nombres: qué es se sabrá cuando lleguen. */}
                     <span className="text-rail/75">Busco {enEste ? "el texto" : `entre las ${lectura.plazo}`}: </span>«
-                    {lectura.filtros.q}»
+                    {busco.filter(Boolean).join(", ")}»
+                  </p>
+                )}
+                {noEntiendo && (
+                  <p>
+                    <span className="font-medium">No entiendo: </span>«{noEntiendo}». Quítalo o dilo de otra manera.
                   </p>
                 )}
               </div>
-              <button
-                {...cierra}
-                type="submit"
-                data-opcion
-                className="bg-rail text-rail-foreground tf-pressable mt-2 flex min-h-8 w-full items-center gap-2 rounded-md px-3 font-medium max-md:min-h-11"
-              >
-                <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5" />
-                <span className="tf-tnum">{n == null ? "Filtrar" : `Filtrar · ${cuantas(n)}`}</span>
-              </button>
+              {(aplicable || !noEntiendo) && (
+                <button
+                  {...cierra}
+                  type="submit"
+                  data-opcion
+                  className="bg-rail text-rail-foreground tf-pressable mt-2 flex min-h-8 w-full items-center gap-2 rounded-md px-3 font-medium max-md:min-h-11"
+                >
+                  <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5" />
+                  <span className="tf-tnum">{n == null ? "Filtrar" : `Filtrar · ${cuantas(n)}`}</span>
+                </button>
+              )}
             </>
           ) : (
             <>

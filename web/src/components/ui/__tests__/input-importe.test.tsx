@@ -47,6 +47,20 @@ describe("InputImporte", () => {
     expect(campo()).not.toHaveAttribute("aria-invalid");
   });
 
+  it("con otra forma de leer, acepta lo que ella entiende; con `undefined`, lo escrito se queda", () => {
+    const leer = (texto: string) => (texto === "100 mil" ? 100_000 : null);
+    const { rerender } = render(<InputImporte aria-label="Importe" valor={5} leer={leer} onCambiar={alCambiar} />);
+    escribir("100 mil");
+    expect(alCambiar).toHaveBeenLastCalledWith(100_000, "100 mil");
+    expect(campo()).not.toHaveAttribute("aria-invalid");
+
+    escribir("mucho");
+    expect(alCambiar).toHaveBeenLastCalledWith(null, "mucho");
+    rerender(<InputImporte aria-label="Importe" valor={undefined} leer={leer} onCambiar={alCambiar} />);
+    expect(campo()).toHaveValue("mucho");
+    expect(campo()).toHaveAttribute("aria-invalid", "true");
+  });
+
   it("si el valor cambia desde fuera, el campo lo enseña", () => {
     render(<Dueno inicial={100} />);
     fireEvent.click(screen.getByRole("button", { name: "Desde fuera" }));
