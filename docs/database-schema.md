@@ -27,13 +27,13 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Licitaciones y fuente | 16 | 217 | 69 |
 | Documentos y pliegos | 7 | 79 | 12 |
 | Empresas y mercado | 5 | 31 | 10 |
-| Organizaciones y oportunidades | 21 | 212 | 38 |
+| Organizaciones y oportunidades | 21 | 213 | 38 |
 | Identidad, acceso y auditoría | 17 | 122 | 22 |
 | Seguimiento y notificaciones | 14 | 174 | 44 |
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
 | Otras | 37 | 313 | 49 |
-| **Total** | **131** | **1260** | **268** |
+| **Total** | **131** | **1261** | **268** |
 
 ## Licitaciones y fuente
 
@@ -815,6 +815,7 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (attachment_id, chunk_index)`
 | `index_status` | `text` | sí |
 | `index_error` | `text` | sí |
 | `index_embedding_version` | `text` | sí |
+| `revision_json` | `jsonb` | sí |
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (blob_key)`
 

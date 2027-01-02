@@ -1140,6 +1140,25 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   adjudicó y qué ofertó ella. Si la ganadora no figura en el acta con el mismo nombre,
   no se da por perdida.
 
+### CU-64 — Revisar un documento de la oferta antes de presentarlo
+
+- **Quién:** quien prepara la oferta; el rol de lectura ve el resultado. **Dónde:**
+  «Revisar documento», en la vista Oferta de la oportunidad.
+- Elige un adjunto y dice en qué sobre va. Le sale lo que puede dejarle fuera, lo que
+  puede costarle puntos y lo que tiene que comprobar, en ese orden, cada cosa con la
+  página de su documento y la del pliego.
+- En el sobre de juicio de valor busca el precio de la oferta, otros importes y tarifas
+  que no salen del pliego, porcentajes de baja y compromisos que el pliego puntúa con
+  fórmula. Compara las páginas con el máximo que fija el pliego, mira si cada criterio
+  tiene respuesta y avisa de otro expediente, otro organismo o una vigencia vencida.
+- Lo que no se pudo mirar se dice: un documento escaneado, un pliego sin leer, un límite
+  que no se encontró. La letra y el interlineado se citan, pero no se miden. Sin
+  hallazgos no dice que la oferta esté bien.
+- Si cambian el precio, el lote o el pliego, pide revisarlo otra vez. Otra versión del
+  fichero es otro adjunto y empieza sin revisar.
+- Donde está permitido, puede marcar que la IA busque los criterios que no aparecen;
+  solo vale una respuesta cuya cita esté, literal, en el documento.
+
 ## Trazabilidad
 
 <!-- trazabilidad: generado por scripts/check_casos_uso.py — no editar a mano -->
@@ -1158,7 +1177,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-10** Priorizar con el Radar | [test_escenario_alcance_empresa.py](../tests/test_escenario_alcance_empresa.py)<br>[test_escenario_campana.py](../tests/test_escenario_campana.py)<br>[test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) (x2) | [recorrido-radar.spec.ts](../web/e2e/recorrido-radar.spec.ts) (x3) | [test_fichas_del_radar_integracion.py](../tests/test_fichas_del_radar_integracion.py)<br>[test_pursuits_rules.py](../tests/test_pursuits_rules.py)<br>[page.test.tsx](../web/src/app/(dashboard)/radar/__tests__/page.test.tsx) (x4)<br>[radar-inspector-acciones.test.tsx](../web/src/app/(dashboard)/radar/__tests__/radar-inspector-acciones.test.tsx)<br>[use-radar-consola.test.tsx](../web/src/app/(dashboard)/radar/_hooks/__tests__/use-radar-consola.test.tsx) (x2)<br>[use-radar.test.tsx](../web/src/hooks/__tests__/use-radar.test.tsx) |
 | **CU-11** Seguir a un órgano | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | [recorrido-organos.spec.ts](../web/e2e/recorrido-organos.spec.ts) | — |
 | **CU-12** Trabajar en equipo con roles | [test_escenario_acceso_automatico.py](../tests/test_escenario_acceso_automatico.py)<br>[test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) (x3) | [recorrido-equipo.spec.ts](../web/e2e/recorrido-equipo.spec.ts) | [personas-view.test.tsx](../web/src/app/(dashboard)/equipo/_components/personas/__tests__/personas-view.test.tsx) |
-| **CU-13** Mantener separados los datos de cada organización | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py)<br>[test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | — | — |
+| **CU-13** Mantener separados los datos de cada organización | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py)<br>[test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py)<br>[test_escenario_revision_documento.py](../tests/test_escenario_revision_documento.py) | — | — |
 | **CU-14** Integrar por API con una clave propia | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | — | [conexiones.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/cuenta/__tests__/conexiones.test.tsx) |
 | **CU-15** Exportar mis datos y borrar mi cuenta | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | [critical-workflows.spec.ts](../web/e2e/critical-workflows.spec.ts) | — |
 | **CU-16** Exportar el ámbito a CSV | — | [critical-workflows.spec.ts](../web/e2e/critical-workflows.spec.ts) | — |
@@ -1203,7 +1222,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-55** Saber a cuántos lotes ir, si hay fondos europeos y a quién preguntar | [test_escenario_lotes_y_fondos.py](../tests/test_escenario_lotes_y_fondos.py) | — | — |
 | **CU-56** Encontrar las licitaciones con poca competencia y que te avise | [test_escenario_poca_competencia.py](../tests/test_escenario_poca_competencia.py) | — | — |
 | **CU-63** Ver quién se presentó y quién perdió | [test_escenario_licitadores.py](../tests/test_escenario_licitadores.py) (x2) | — | [ficha-licitadores.test.tsx](../web/src/components/ficha/__tests__/ficha-licitadores.test.tsx) |
+| **CU-64** Revisar un documento de la oferta antes de presentarlo | [test_escenario_revision_documento.py](../tests/test_escenario_revision_documento.py) | — | [test_unit_revision_oferta.py](../tests/test_unit_revision_oferta.py)<br>[oferta.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/oferta.test.tsx) |
 
-**57 casos**, 57 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**58 casos**, 58 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

@@ -78,6 +78,9 @@ TIPO_PUNTUACIONES_ACTA = "puntuaciones_acta"
 #: Extracción, fragmentos y embeddings de UN adjunto que su organización marcó
 #: indexable (ADR-040). Lo encola ``services.pursuit_attachments.marcar_indexable``.
 TIPO_INDEXADO_ADJUNTO = "indexado_adjunto"
+#: Revisión de UN documento de la oferta contra su pliego (CU-64). La pide una persona
+#: con ``services.revision_oferta.pedir``.
+TIPO_REVISION_DOCUMENTO = "revision_documento"
 #: Revisión de UNA solicitud de acceso con la regla del correo corporativo
 #: (``services.concesion_automatica``). La encola el formulario público después
 #: de responder; el payload lleva solo el id, nunca la dirección.
@@ -162,6 +165,13 @@ TIPOS_A_DEMANDA: dict[str, TipoJob] = {
         # `services.pursuit_attachments._encolar_indexado`).
         clave_dedupe=None,
         descripcion="Indexa un adjunto propio que su organización marcó indexable.",
+    ),
+    TIPO_REVISION_DOCUMENTO: TipoJob(
+        nombre=TIPO_REVISION_DOCUMENTO,
+        handler="scheduler.worker:ejecutar_revision_documento",
+        # Quien la pide ya mira si hay otra en marcha, antes de marcarla pendiente.
+        clave_dedupe=None,
+        descripcion="Revisa un documento de la oferta contra su pliego.",
     ),
     TIPO_SOLICITUD_ACCESO: TipoJob(
         nombre=TIPO_SOLICITUD_ACCESO,
@@ -314,7 +324,7 @@ class CuotaDeJobsExcedida(RuntimeError):
 #: cola es un FIFO global: sin tope por organización, una sola puede dejar sin
 #: turno a las demás (auditoría de seguridad 2026-11, G1-2-4 / G1-3-3).
 TIPOS_CON_CUOTA: frozenset[str] = frozenset(
-    {TIPO_FICHA_PLIEGO, TIPO_EXPORT_PDF, TIPO_INDEXADO_ADJUNTO}
+    {TIPO_FICHA_PLIEGO, TIPO_EXPORT_PDF, TIPO_INDEXADO_ADJUNTO, TIPO_REVISION_DOCUMENTO}
 )
 
 #: Jobs ``pending``/``running`` por organización y tipo. shortcut: constante fija
@@ -626,26 +636,31 @@ def reclamar_caducados(
     if fallidos:
         log.error("jobs_lock_caducado_fallidos", ids=fallidos)
     for f in filas:
-        if f["estado"] == "failed" and f["tipo"] == TIPO_INDEXADO_ADJUNTO:
+        if f["estado"] == "failed" and f["tipo"] in (
+            TIPO_INDEXADO_ADJUNTO,
+            TIPO_REVISION_DOCUMENTO,
+        ):
             _agotar_adjunto(f["id"])
     return devueltos, fallidos
 
 
 def _agotar_adjunto(job_id: int) -> None:
-    """Deja en ``error`` el adjunto de un indexado que murió en su último intento.
+    """Deja en ``error`` el indexado o la revisión que murió en su último intento.
 
     Nunca lanza: la barrida ya liberó la cola, y un fallo aquí solo deja el
     adjunto «pendiente», que es como quedaba antes.
     """
     from services.memoria_organizacion import marcar_agotado
+    from services.revision_oferta import marcar_agotada
 
     try:
         job = obtener(job_id)
         if job is None or job.organization_id is None:
             return
-        marcar_agotado(int(job.payload["attachment_id"]), job.organization_id)
+        cerrar = marcar_agotada if job.tipo == TIPO_REVISION_DOCUMENTO else marcar_agotado
+        cerrar(int(job.payload["attachment_id"]), job.organization_id)
     except Exception:
-        log.warning("indexado_adjunto_no_marcado", job_id=job_id, exc_info=True)
+        log.warning("adjunto_agotado_no_marcado", job_id=job_id, exc_info=True)
 
 
 def obtener(job_id: int) -> Job | None:

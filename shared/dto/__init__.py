@@ -44,6 +44,7 @@ parche para eso; el paquete las sustituye:
 - ``cuentas``: cuentas objetivo, etiquetas y calendario.
 - ``organos``: todos los órganos de contratación y su reparto.
 - ``pursuits``: oportunidades, comentarios, métricas y calidad del Radar.
+- ``revision_documento``: lo que encuentra el revisor en un documento de la oferta.
 - ``agenda``: la agenda de Mi Pipeline.
 - ``investigador``: la ficha de filtros de una pregunta y su respuesta.
 - ``jobs``: estado de la cola de trabajo.
@@ -85,4 +86,5 @@ from shared.dto.paginacion import *  # noqa: F403
 from shared.dto.primitivas import *  # noqa: F403
 from shared.dto.publico import *  # noqa: F403
 from shared.dto.pursuits import *  # noqa: F403
+from shared.dto.revision_documento import *  # noqa: F403
 from shared.dto.watchlist import *  # noqa: F403
