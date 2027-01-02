@@ -46,6 +46,7 @@ def _filas_de_servicios() -> list[kpi_db.FilaSnapshot]:
     from services.analytics.organos import ORGANOS
     from services.analytics.organos_lista import ORGANOS_LISTA
     from services.analytics.quality import PRECALCULOS_CALIDAD
+    from services.analytics.scoring import SENAL_TECNICA
     from services.analytics.tecnologias import TECNOLOGIAS
     from services.analytics.trends import TENDENCIAS
     from services.analytics.trends_cpv import TENDENCIAS_CPV
@@ -55,6 +56,7 @@ def _filas_de_servicios() -> list[kpi_db.FilaSnapshot]:
     from services.competitive.renovaciones import CARTERA, RENOVACIONES
     from services.licitaciones import TOTAL_LISTADO
     from services.licitaciones_fuera_de_plazo import FUERA_DE_PLAZO
+    from services.licitaciones_lista import DE_OTRAS_TABLAS
     from services.ml.calibration import CALIBRACION_BAJA
     from services.ml.pricing_scenarios import HISTORICO
     from services.precalculo import filas_precalculadas
@@ -88,6 +90,8 @@ def _filas_de_servicios() -> list[kpi_db.FilaSnapshot]:
             CARTERA,
             VENTANA,
             TOTAL_LISTADO,
+            DE_OTRAS_TABLAS,
+            SENAL_TECNICA,
             FUERA_DE_PLAZO,
         )
     )
@@ -108,11 +112,12 @@ def run_kpi_precompute() -> dict[str, Any]:
     init_db()
 
     empezada = datetime.now(UTC).isoformat()
-    n = kpi_db.compute_and_persist_snapshots(_filas_de_servicios(), computed_at=empezada)
     try:
-        # Su fallo pone el paso en rojo: sin ella las reglas por competencia callarían.
+        # Antes que las piezas, que la enseñan en la lista. Su fallo pone el paso en rojo, con
+        # las métricas guardadas: sin ella las reglas por competencia callarían.
         log.info("ofertas_esperadas.done", n=recalcular_ofertas_esperadas())
     finally:
+        n = kpi_db.compute_and_persist_snapshots(_filas_de_servicios(), computed_at=empezada)
         # Los conectores ya avisaron al cerrar, pero entonces lo precalculado aún era
         # lo de la pasada anterior: sin este aviso la API lo serviría hasta el TTL.
         signal_cache_invalidation()

@@ -5,10 +5,19 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
+import pandas as pd
 import pytest
 
 from db.database import connect
+from db.kpi_precompute import compute_and_persist_snapshots
+from db.repositories.aggregates import AggregateRepository
+from db.repositories.kpi_snapshots import reescribir
+from db.repositories.licitaciones import LicitacionRepository
+from scheduler.jobs.documentos_embeddings import _run_precalculo_phase
+from services.analytics.scoring import SENAL_TECNICA, _load_tech_signal
 from services.classification import cpv_nombre
+from services.licitaciones_lista import DE_OTRAS_TABLAS
+from services.precalculo import filas_precalculadas
 from shared.dates import hoy_peninsular
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 from tests.ml_comun import sembrar_prediccion
@@ -348,6 +357,94 @@ def test_sin_score_la_lista_se_sirve_igual_lo_dice_y_no_se_guarda(
     # Y la buena sí se guarda: otro fallo después no la toca.
     monkeypatch.setattr(roto, _falla)
     assert sesion.get("/licitaciones/en-plazo").json() == cuerpo
+
+
+def test_sirve_lo_que_dejo_hecho_la_ingesta_igual_que_en_vivo(
+    sesion: Sesion, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    insertar("lotes", licitacion_id="CERCA", numero="1", fecha_extraccion="2026-12-01T08:00")
+    with connect() as c:
+        c.execute("INSERT INTO licitacion_tecnologia_score VALUES ('CERCA', 'SAP', 0.75, 0.5)")
+    en_vivo = _items(sesion)
+    assert en_vivo[1]["n_lotes"] == 1
+    compute_and_persist_snapshots(filas_precalculadas([DE_OTRAS_TABLAS, SENAL_TECNICA]))
+
+    def _no_se_lee(_repo: object, pedidas: object, **_k: object) -> dict[str, float]:
+        assert pedidas == [], "se volvió a leer algo que la ingesta dejó hecho"
+        return {}
+
+    monkeypatch.setattr(LicitacionRepository, "de_otras_tablas", _no_se_lee)
+    monkeypatch.setattr(AggregateRepository, "tech_signal_by_ids", _no_se_lee)
+    # Otra persona, para no leer la respuesta guardada de la primera.
+    assert _items(abrir_sesion("en-plazo-precalculada@example.com")) == en_vivo
+
+
+def test_lo_que_cambia_despues_del_precalculo_sale_ya(sesion: Sesion) -> None:
+    compute_and_persist_snapshots(filas_precalculadas([DE_OTRAS_TABLAS, SENAL_TECNICA]))
+    sembrar_licitacion("NUEVA", "Soporte SAP", fecha_limite=_dia(60), tecnologia="SAP")
+    insertar("lotes", licitacion_id="NUEVA", numero="1", fecha_extraccion="2026-12-01T08:00")
+    with connect() as c:
+        c.execute("UPDATE licitaciones SET estado = 'ANUL' WHERE id_externo = 'CERCA'")
+        # Se amplía el plazo de una que ya había vencido, y el de una que vencía hoy.
+        c.execute(
+            "UPDATE licitaciones SET fecha_limite = %s WHERE id_externo IN ('AYER', 'HOY')",
+            (_dia(50),),
+        )
+    items = _items(sesion)
+    assert [(i["id_externo"], i["n_lotes"]) for i in items] == [
+        ("LEJOS", 0),
+        ("AYER", 0),
+        ("HOY", 0),
+        ("NUEVA", 1),
+    ]
+    assert items[2]["fecha_limite"] == _dia(50)
+
+
+def test_el_lote_de_pliegos_pone_al_dia_lo_precalculado(
+    sesion: Sesion, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _run_precalculo_phase()
+    assert DE_OTRAS_TABLAS.leer() is None, "sin pasada anterior no hay nada que poner al día"
+    compute_and_persist_snapshots(filas_precalculadas([DE_OTRAS_TABLAS, SENAL_TECNICA]))
+    antes = DE_OTRAS_TABLAS.leer()
+    insertar("documentos", licitacion_id="CERCA", tipo="legal", uri="https://ejemplo.test/a.pdf")
+    with connect() as c:
+        c.execute("INSERT INTO licitacion_tecnologia_score VALUES ('CERCA', 'SAP', 0.75, 0.5)")
+    _run_precalculo_phase()
+    despues = DE_OTRAS_TABLAS.leer()
+    senal = SENAL_TECNICA.leer()
+    assert antes is not None and despues is not None and senal is not None
+    assert (antes[1]["CERCA"]["con_pliegos"], despues[1]["CERCA"]["con_pliegos"]) == (False, True)
+    assert senal[1]["CERCA"] == 0.75
+    # La fecha no cambia: caduca cuando caducaba.
+    assert despues[0] == antes[0]
+
+    # Una pasada que guarda mientras se calcula es más nueva: no se pisa.
+    [vieja] = DE_OTRAS_TABLAS.filas()
+    compute_and_persist_snapshots([{**vieja, "valor_text": "{}"}])
+    reescribir(vieja, computed_at=despues[0])
+    nueva = DE_OTRAS_TABLAS.leer()
+    assert nueva is not None and nueva[1] == {}
+
+    # Si falla, el lote sigue: lo suyo ya está escrito.
+    monkeypatch.setattr(LicitacionRepository, "list_en_plazo", lambda *_a: 1 / 0)
+    _run_precalculo_phase()
+
+
+def test_la_senal_de_lo_que_llego_despues_se_lee_en_vivo(sesion: Sesion) -> None:
+    compute_and_persist_snapshots(filas_precalculadas([SENAL_TECNICA]))
+    sembrar_licitacion("NUEVA", "Soporte SAP", fecha_limite=_dia(60), tecnologia="SAP")
+    with connect() as c:
+        for id_externo in ("NUEVA", "CERCA"):
+            c.execute(
+                "INSERT INTO licitacion_tecnologia_score VALUES (%s, 'SAP', 0.75, 0.5)",
+                (id_externo,),
+            )
+    marco = pd.DataFrame({"id_externo": ["NUEVA", "CERCA", "HOY"]})
+    # «CERCA» ya estaba, sin señal: la suya llega con la pasada siguiente.
+    assert _load_tech_signal(marco, None) == {"NUEVA": 0.75}
+    # Con una tecnología elegida no vale lo precalculado, que es la máxima de todas.
+    assert _load_tech_signal(marco, "SAP") == {"NUEVA": 0.75, "CERCA": 0.75}
 
 
 def test_no_deja_mirar_con_la_organizacion_de_otro(sesion: Sesion) -> None:

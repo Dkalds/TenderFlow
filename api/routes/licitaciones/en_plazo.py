@@ -15,7 +15,6 @@ from pydantic import BaseModel, Field
 from api.cache_http import cache_response
 from api.concurrency import run_cpu
 from api.routes.dual_auth import require_any_auth
-from api.routes.licitaciones._base import _lic_repo
 from api.routes.licitaciones.modelos import LicitacionSummary
 from api.routes.meta import CpvNombre
 from api.tenancy import require_organization
@@ -27,9 +26,9 @@ from services.licitaciones_lista import (
     Pliegos,
     certificaciones_pedidas,
     columnas_de_lista,
+    filas_en_plazo,
     nombres_de_grupos_cpv,
 )
-from shared.dates import hoy_peninsular
 from shared.identity import Principal
 from shared.sistema_contratacion import SistemaContratacion
 
@@ -116,7 +115,7 @@ def list_en_plazo(_user: Principal = Depends(require_organization())) -> EnPlazo
     que da ``/analytics/scoring``.
     """
     with lecturas_agrupadas():
-        filas = _lic_repo.list_en_plazo(hoy_peninsular())
+        filas = filas_en_plazo()
         ids = [f["id_externo"] for f in filas]
         try:
             certificaciones = certificaciones_pedidas(ids)

@@ -9,18 +9,23 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping, Sequence
 from typing import Final, Literal, TypedDict
 
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
-from db.repositories.licitaciones import LicitacionEnPlazoRow
+from db.repositories.licitaciones import (
+    DeOtrasTablasRow,
+    LicitacionEnPlazoRow,
+    LicitacionRepository,
+)
 from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
 from db.sql_fragments import normaliza_codigo
 from observability.logging import get_logger
 from services._data_cache import SignalAwareCache
 from services.classification import cpv_nombre
 from services.normas import ENS, normas_de
+from services.precalculo import Precalculo
 from services.rag.valor_en_cita import sin_lo_contradicho
 from services.renovaciones_prorroga import admite_prorroga
-from shared.dates import es_fecha_plausible, fecha_de_plazo
+from shared.dates import es_fecha_plausible, fecha_de_plazo, hoy_peninsular
 from shared.duracion import meses_de
 from shared.geo import provincia_de
 from shared.identidad_placsp import es_fuente_placsp
@@ -41,6 +46,37 @@ _ULTIMO_ANIO: Final = 2099
 
 #: De las abiertas, y las mismas para todos: releer y contrastar las fichas en cada visita no cabe.
 _CERTIFICACIONES: SignalAwareCache[dict[str, list[str]]] = SignalAwareCache()
+
+_licitaciones = LicitacionRepository()
+
+
+def _de_otras_tablas() -> dict[str, DeOtrasTablasRow]:
+    en_plazo = _licitaciones.list_en_plazo(hoy_peninsular())
+    return _licitaciones.de_otras_tablas([fila["id_externo"] for fila in en_plazo])
+
+
+#: Siete subconsultas por fila: lo caro de la lista, que tardaba 1,4 s de media en producción
+#: (2027-01-02).
+#: shortcut: lo ponen al día la ingesta, el scoring y el lote de pliegos; lo que escriba otro
+#: job espera a la pasada siguiente. Subirlo (``rehacer``) si alguno cambia algo que se note.
+DE_OTRAS_TABLAS = Precalculo(
+    "ls_de_otras_tablas", TypeAdapter(dict[str, DeOtrasTablasRow]), _de_otras_tablas
+)
+
+
+def filas_en_plazo() -> list[LicitacionEnPlazoRow]:
+    """Lo abierto cuya fecha límite no ha pasado, con todas las columnas de la lista.
+
+    Qué está en plazo, y lo que dice su anuncio, se leen ahora: lo que acaba de publicarse,
+    de anularse o de ampliar el plazo no espera al precálculo.
+    """
+    filas = _licitaciones.list_en_plazo(hoy_peninsular())
+    leido = DE_OTRAS_TABLAS.leer()
+    hechas = leido[1] if leido else {}
+    faltan = [fila["id_externo"] for fila in filas if fila["id_externo"] not in hechas]
+    otras = hechas | _licitaciones.de_otras_tablas(faltan)
+    # Sin la que se borrara entre las dos lecturas.
+    return [{**fila, **otras[id_]} for fila in filas if (id_ := fila["id_externo"]) in otras]
 
 
 class ColumnasDeLista(TypedDict):

@@ -941,6 +941,22 @@ def _run_resumen_pregen_phase(limit: int = _RESUMEN_PREGEN_BATCH_SIZE) -> dict[s
     return counts
 
 
+def _run_precalculo_phase() -> None:
+    """Pone al día lo que este lote cambia y las pantallas leen ya hecho.
+
+    Sin esto, la lista diría «sin publicar» de un pliego recién bajado, y el Score usaría la
+    señal anterior, hasta la ingesta siguiente. Un fallo no tumba el lote, que ya está escrito.
+    """
+    from services.analytics.scoring import SENAL_TECNICA
+    from services.licitaciones_lista import DE_OTRAS_TABLAS
+
+    for pieza in (DE_OTRAS_TABLAS, SENAL_TECNICA):
+        try:
+            pieza.rehacer()
+        except Exception:
+            log.warning("documentos_precalculo_failed", metrica=pieza.metrica, exc_info=True)
+
+
 def run() -> dict[str, Any]:
     """Entry point del job.
 
@@ -980,6 +996,7 @@ def run() -> dict[str, Any]:
         limit=settings.PLIEGO_TECH_SIGNAL_BATCH,
         max_seconds=settings.PLIEGO_TECH_SIGNAL_MAX_SECONDS,
     )
+    _run_precalculo_phase()
     resumen_result = _run_resumen_pregen_phase(limit=settings.RESUMEN_PREGEN_BATCH)
     memoria_result = _run_memoria_organizacion_phase()
     calidad_result = _run_calidad_phase()

@@ -16,7 +16,12 @@ from db.repositories.documentos import (
     TIPO_ACTA,
     _sin_publicar_sql,
 )
-from db.repositories.licitaciones.filas import LicitacionEnPlazoRow, LicitacionResumenRow
+from db.repositories.licitaciones.filas import (
+    DeOtrasTablasRow,
+    LicitacionDeListaRow,
+    LicitacionEnPlazoRow,
+    LicitacionResumenRow,
+)
 from db.repositories.licitaciones.filtros import (
     Clausula,
     Columna,
@@ -82,6 +87,10 @@ _DE_OTRAS_TABLAS: Final = (
         f"AND NOT {_sin_publicar_sql('d', 'licitaciones')})",
     ),
 )
+
+
+def _de_otras_tablas() -> list[Columna]:
+    return [literal_column(f"({sql})").label(alias) for alias, sql in _DE_OTRAS_TABLAS]
 
 
 def pagina[Fila: Mapping[str, object]](
@@ -283,15 +292,28 @@ class ListadoMixin(FiltrosMixin):
         with connect_read() as c:
             return typed_rows(LicitacionResumenRow, rows_to_dicts(c.execute(sql, params)))
 
-    def list_en_plazo(self, hoy: date) -> list[LicitacionEnPlazoRow]:
+    def list_en_plazo(self, hoy: date) -> list[LicitacionDeListaRow]:
         """Todo lo abierto cuya fecha límite no ha pasado, de lo que antes cierra a lo que más tarda.
 
-        El universo es el del listado con ``solo_abiertas`` y ``cierre_desde``: lo que se
+        Sin lo que sale de otras tablas, que lo da :meth:`de_otras_tablas`. El universo es el del listado con ``solo_abiertas`` y ``cierre_desde``: lo que se
         ve aquí y lo que cuenta ``/licitaciones/cursor`` con esos filtros es lo mismo.
         """
         # shortcut: sin LIMIT porque lo vivo son unos cientos de filas (790 en diciembre
         # de 2026, antes de recortar al universo tecnológico), paginar si pasa de 3.000.
-        return self._filas_de_lista(*self._en_plazo(hoy))
+        return self._filas_de_lista(LicitacionDeListaRow, [], *self._en_plazo(hoy))
+
+    def de_otras_tablas(self, ids: Sequence[str]) -> dict[str, DeOtrasTablasRow]:
+        """``id_externo -> columnas`` de la lista que no están en ``licitaciones``."""
+        if not ids:
+            return {}
+        stmt = select(licitaciones.c.id_externo, *_de_otras_tablas()).where(
+            licitaciones.c.id_externo == func.any(list(ids))
+        )
+        sql, params = compile_query(stmt)
+        with connect_read() as c:
+            filas = rows_to_dicts(c.execute(sql, params))
+        claves = [str(fila.pop("id_externo")) for fila in filas]
+        return dict(zip(claves, typed_rows(DeOtrasTablasRow, filas), strict=True))
 
     def ids_fuera_de_plazo(self, desde: date) -> list[str]:
         """Todo el universo del listado menos lo que :meth:`list_en_plazo` daría ese día.
@@ -312,8 +334,12 @@ class ListadoMixin(FiltrosMixin):
         return self._ids(stmt)
 
     def list_de_ids(self, ids: Sequence[str]) -> list[LicitacionEnPlazoRow]:
-        """Las mismas columnas que :meth:`list_en_plazo`, de los expedientes pedidos."""
-        return self._filas_de_lista(licitaciones.c.id_externo == func.any(list(ids)))
+        """Todas las columnas de la lista, de los expedientes pedidos."""
+        return self._filas_de_lista(
+            LicitacionEnPlazoRow,
+            _de_otras_tablas(),
+            licitaciones.c.id_externo == func.any(list(ids)),
+        )
 
     def ids_del_listado(self, filtros: FiltrosLicitacion) -> list[str]:
         """El id de todo lo que :meth:`list_cursor` recorrería con esos filtros."""
@@ -328,19 +354,21 @@ class ListadoMixin(FiltrosMixin):
         with connect_read() as c:
             return [str(fila[0]) for fila in c.execute(*compile_query(stmt)).fetchall()]
 
-    def _filas_de_lista(self, *donde: Clausula) -> list[LicitacionEnPlazoRow]:
+    def _filas_de_lista[Fila: Mapping[str, object]](
+        self, fila: type[Fila], otras: Sequence[Columna], *donde: Clausula
+    ) -> list[Fila]:
         stmt = (
             select(
                 *_columnas_resumen(),
                 *(licitaciones.c[nombre] for nombre in _SOLO_EN_PLAZO),
-                *(literal_column(f"({sql})").label(alias) for alias, sql in _DE_OTRAS_TABLAS),
+                *otras,
             )
             .where(and_(*donde))
             .order_by(_nucleo("fecha_limite"), licitaciones.c.id_externo)
         )
         sql, params = compile_query(stmt)
         with connect_read() as c:
-            return typed_rows(LicitacionEnPlazoRow, rows_to_dicts(c.execute(sql, params)))
+            return typed_rows(fila, rows_to_dicts(c.execute(sql, params)))
 
     def count_cursor(self, filtros: FiltrosLicitacion | None = None) -> int:
         """``COUNT(*)`` del universo que recorre :meth:`list_cursor` con esos filtros.

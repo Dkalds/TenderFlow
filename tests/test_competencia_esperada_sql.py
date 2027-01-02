@@ -498,7 +498,7 @@ def test_la_regla_la_lista_y_la_ficha_dan_el_mismo_numero(
         assert ahora.ofertas == antes.ofertas
     lista = {
         f["id_externo"]: f["ofertas_esperadas"]
-        for f in LicitacionRepository().list_en_plazo(AHORA.date())
+        for f in LicitacionRepository().list_de_ids(list(estimaciones))
     }
     assert lista == estimaciones
     assert [_casan(n) for n in (3, 4, 5)] == [set(), {"OBJ2"}, {"OBJ2", "AB-CCAA", "AB-CPV"}]

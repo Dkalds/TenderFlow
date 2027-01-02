@@ -912,11 +912,13 @@ class PursuitRepository:
                 + "JOIN organizations o ON o.id = p.organization_id "
                 # Solo las que tienen algún pliego leído, propio o del
                 # expediente del que son republicación: las páginas no se gastan
-                # en oportunidades sin plazos que enseñar.
-                "WHERE EXISTS (SELECT 1 FROM tender_fact_sheets tf "
-                "  WHERE tf.licitacion_id = p.licitacion_id OR tf.licitacion_id IN "
-                "    (SELECT d.canonical_id FROM licitaciones_duplicados d "
-                "      WHERE d.licitacion_id = p.licitacion_id AND d.status = 'confirmed')) "
+                # en oportunidades sin plazos que enseñar. Dos EXISTS y no un OR dentro
+                # de uno: con el OR, Postgres recorría todas las fichas por oportunidad.
+                "WHERE (EXISTS (SELECT 1 FROM tender_fact_sheets tf "
+                "    WHERE tf.licitacion_id = p.licitacion_id) "
+                "  OR EXISTS (SELECT 1 FROM licitaciones_duplicados d "
+                "    JOIN tender_fact_sheets tf ON tf.licitacion_id = d.canonical_id "
+                "    WHERE d.licitacion_id = p.licitacion_id AND d.status = 'confirmed')) "
                 "AND " + " AND ".join(clauses) + " ORDER BY p.id LIMIT %s",
                 tuple([*params, limit + 1]),
             )
