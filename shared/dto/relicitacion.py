@@ -25,6 +25,8 @@ class EstimacionRelicitacion(BaseModel):
     relicitacion_hasta: date | None = None
     #: La fecha que deja la mitad de los casos a cada lado.
     relicitacion_central: date | None = None
+    #: Desde cuándo toca prepararse, antes de que empiece el margen.
+    relicitacion_preparar: date | None = None
     #: Cuántos contratos parecidos hay detrás.
     relicitacion_n: int | None = None
     #: El porqué: qué prórroga le queda al contrato.

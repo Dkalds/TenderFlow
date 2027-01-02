@@ -84,12 +84,13 @@ def _contrato(**overrides: Any) -> ContratoCartera:
         "prorrogas_aplicadas": 1,
         "relicitacion_desde": "2026-12-30",
         "relicitacion_hasta": "2027-06-30",
+        "relicitacion_preparar": "2026-09-30",
         **overrides,
     }
     return ContratoCartera(**campos)
 
 
-_SIN_VENTANA = {"relicitacion_desde": None, "relicitacion_hasta": None}
+_SIN_VENTANA = dict.fromkeys(("relicitacion_desde", "relicitacion_hasta", "relicitacion_preparar"))
 _YA_SALIO = {"relicitacion_licitacion_id": "EXP-NUEVO"}
 _SIN_FECHAS = {"fecha_fin_efectiva": None, "fecha_fin_origen": None, **_SIN_VENTANA}
 
@@ -270,7 +271,7 @@ class TestItemContrato:
     @pytest.mark.parametrize(
         ("campos", "due_date", "due_kind"),
         [
-            pytest.param({}, date(2026, 9, 30), "relicitacion", id="tres_meses_antes_del_margen"),
+            pytest.param({}, date(2026, 9, 30), "relicitacion", id="cuando_toca_prepararse"),
             pytest.param(
                 {**_SIN_VENTANA, **_YA_SALIO, "relicitacion_limite": "2026-10-01"},
                 date(2026, 10, 1),
@@ -372,7 +373,7 @@ class TestAmbitoDeLosContratos:
 
     def test_uno_acabado_sigue_mientras_su_concurso_pueda_salir(self) -> None:
         """Puede estar prorrogado sin que se haya publicado: es cuando más falta hace verlo."""
-        campos = {"fecha_fin_efectiva": "2026-06-30", "relicitacion_desde": "2026-07-31"}
+        campos = {"fecha_fin_efectiva": "2026-06-30", "relicitacion_preparar": "2026-05-01"}
         acabado = _contrato(**campos)
         preparado = _contrato(**campos, licitacion_id="CTR-2", renovacion_pursuit_id=99)
         [item] = spa._agenda_contratos([acabado, preparado], HOY, tecnologias=[], ccaas=[])
@@ -455,12 +456,11 @@ class TestKpis:
         assert kpis.senales_nuevas == 1
 
     def test_relicitaciones_abiertas_son_las_que_ya_toca_preparar(self) -> None:
-        """La que se espera dentro de tres meses ya toca; la de dentro de cuatro, no."""
-        abierta = _item_contrato(relicitacion_desde="2026-11-12")
-        futura = _item_contrato(relicitacion_desde="2026-12-12", licitacion_id="CTR-2")
+        abierta = _item_contrato(relicitacion_preparar="2026-08-12")
+        futura = _item_contrato(relicitacion_preparar="2026-09-12", licitacion_id="CTR-2")
         # Con la renovación ya preparada deja de ser pendiente.
         preparada = _item_contrato(
-            relicitacion_desde="2026-11-12", licitacion_id="CTR-3", renovacion_pursuit_id=5
+            relicitacion_preparar="2026-08-12", licitacion_id="CTR-3", renovacion_pursuit_id=5
         )
 
         assert spa._agenda_kpis([abierta, futura, preparada]).relicitaciones_abiertas == 1
@@ -842,8 +842,7 @@ class _Dependencias:
         self.carteras_pedidas.append(organization_id)
         return [
             _contrato(
-                relicitacion_desde=_en(101),
-                relicitacion_hasta=_en(190),
+                relicitacion_preparar=_en(10),
                 fecha_fin_efectiva=_en(100),
             )
         ]

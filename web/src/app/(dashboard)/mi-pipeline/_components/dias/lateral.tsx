@@ -2,8 +2,8 @@
 
 /**
  * Lo que no es de un día: las ofertas presentadas, que esperan resultado, y los
- * contratos por renovar, en marcha desde que se abre su ventana hasta que acaban.
- * En la lista, uno que acaba en dos meses saldría como atrasado.
+ * contratos por renovar, en marcha desde que toca preparar su nuevo concurso. En la
+ * lista, uno que se prepara desde hace dos meses saldría como atrasado.
  */
 
 import * as React from "react";

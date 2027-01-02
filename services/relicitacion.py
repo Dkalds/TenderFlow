@@ -64,9 +64,9 @@ _COCIENTE_CREIBLE = (0.95, 6)
 _REGLA_FIJA_MESES = -4.5
 _PARTICIONES = 5
 
-#: Lo que la Agenda se adelanta al margen: uno de cada cuatro concursos sale antes, y
-#: preparar una oferta lleva tiempo.
-_MESES_DE_PREPARACION = 3
+#: Los tres meses que Cartera y Agenda se adelantan al margen: uno de cada cuatro concursos
+#: sale antes, y preparar una oferta lleva tiempo.
+_PREPARACION = timedelta(days=round(3 * DIAS_POR_MES))
 
 #: La clave de todas las familias de CPV juntas.
 _TODAS = ""
@@ -186,6 +186,7 @@ def estimar(
         relicitacion_desde=desde,
         relicitacion_central=central,
         relicitacion_hasta=hasta,
+        relicitacion_preparar=desde - _PREPARACION,
         relicitacion_n=margen.n,
         relicitacion_grupo=grupo,
     )
@@ -202,14 +203,10 @@ def esta_vivo(fin: date | None, estimado: EstimacionRelicitacion, hoy: date) -> 
 
 
 def cuando_prepararse(estimado: EstimacionRelicitacion, hoy: date) -> date | None:
-    """El día que toca moverse: el plazo del concurso si ya ha salido o, si no,
-    :data:`_MESES_DE_PREPARACION` meses antes de que empiece el margen."""
-    limite, desde = estimado.relicitacion_limite, estimado.relicitacion_desde
-    if limite is not None and limite >= hoy:
-        return limite
-    if desde is None:
-        return None
-    return desde - timedelta(days=round(_MESES_DE_PREPARACION * DIAS_POR_MES))
+    """El día que toca moverse: el plazo del concurso si ya ha salido y sigue abierto o,
+    si no ha salido, cuándo empezar a prepararlo."""
+    limite = estimado.relicitacion_limite
+    return limite if limite is not None and limite >= hoy else estimado.relicitacion_preparar
 
 
 # ── La tabla ───────────────────────────────────────────────────────────────

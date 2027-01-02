@@ -3,7 +3,7 @@
 import { MARCO } from "@/components/layout/marco";
 import { fechaCorta } from "@/lib/adjudicacion-prevista";
 import { cn, formatCompactCurrency } from "@/lib/utils";
-import { barraDe, haTerminado, pideRenovacion } from "../../_lib/contratos";
+import { barraDe, concursoEnCorto, haTerminado, pideRenovacion } from "../../_lib/contratos";
 import type { DatosContratos } from "../cartera-view";
 import { BarraContrato, LeyendaContratos, RayaHoy } from "./barra-contrato";
 import { Compromisos } from "./compromisos";
@@ -31,6 +31,8 @@ export function ContratosEstrecho({ datos }: { datos: DatosContratos }) {
             const espera = pideRenovacion(contrato, hoy);
             const terminado = haTerminado(contrato, hoy);
             const fin = contrato.fecha_fin_efectiva;
+            const termina = terminado ? "Terminó" : fin && fin < hoy ? "Debía terminar" : "Termina";
+            const concurso = concursoEnCorto(contrato, hoy);
             const importe = contrato.importe_adjudicado;
             return (
               <li key={contrato.id}>
@@ -59,7 +61,8 @@ export function ContratosEstrecho({ datos }: { datos: DatosContratos }) {
                       espera ? "text-sol font-medium" : terminado && "text-muted-foreground",
                     )}
                   >
-                    {fin ? `${terminado ? "Terminó" : "Termina"} el ${fechaCorta(fin)}` : "Sin fecha de fin"}
+                    {fin ? `${termina} el ${fechaCorta(fin)}` : "Sin fecha de fin"}
+                    {concurso ? <span className="block">{concurso}</span> : null}
                   </span>
                 </button>
                 {abierto ? (

@@ -4,7 +4,7 @@
  * Poner —o corregir— la fecha de fin de un contrato de la cartera.
  *
  * Un contrato cuya fuente no publicó ni fecha de fin ni duración entra en la
- * cartera sin ventana de relicitación, y así se quedaba: la fila decía «sin
+ * cartera sin estimar su nuevo concurso, y así se quedaba: la fila decía «sin
  * fecha de fin publicada» y su única acción era «Ver contrato». Lo que le falta
  * es la fecha, y quien ejecuta el contrato la sabe.
  *
@@ -80,7 +80,7 @@ export function FechaFinContrato({
           />
           <div className="flex items-center gap-2">
             <p className="text-tf-micro text-muted-foreground flex-1">
-              De ella sale la ventana de relicitación. Queda como fecha puesta a mano.
+              Con ella se estima el nuevo concurso. Queda como fecha puesta a mano.
             </p>
             <Button type="submit" size="sm" disabled={!fecha || fecha === previa || guardando}>
               {guardando ? "Guardando…" : "Guardar"}

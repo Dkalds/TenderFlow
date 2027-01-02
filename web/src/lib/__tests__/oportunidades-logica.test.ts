@@ -145,6 +145,7 @@ describe("cartera", () => {
     expect(urgenciaCartera({ ...base, meses_restantes: null })).toBe("sin_fecha");
     expect(plazoRestante({ ...base, meses_restantes: 4 })).toBe("Vence en 4 meses");
     expect(urgenciaCartera({ ...base, meses_restantes: 4 })).toBe("pronto");
+    expect(plazoRestante({ ...base, meses_restantes: -1 })).toBe("Ya pasó su fecha de fin");
     expect(urgenciaCartera({ ...base, meses_restantes: -1 })).toBe("vencido");
   });
 

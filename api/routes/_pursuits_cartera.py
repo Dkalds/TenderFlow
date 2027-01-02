@@ -69,10 +69,10 @@ async def get_cartera_resumen(
     """Los totales de la cartera, calculados en backend (ADR-014).
 
     Mismo ámbito y permisos que `GET /pursuits/cartera`: quien puede leer la
-    cartera puede leer sus totales. Un contrato cuenta como vivo si no tiene
-    fecha de fin o si ésta no ha pasado; `sin_renovacion_preparada` es, de los
-    que vencen en seis meses, cuántos no tienen todavía oportunidad de
-    renovación.
+    cartera puede leer sus totales. Un contrato cuenta como vivo si no consta que
+    acabara, o si acabó pero su concurso siguiente aún puede salir o sigue en
+    plazo; `sin_renovacion_preparada` es, de los que vencen en seis meses, cuántos
+    no tienen todavía oportunidad de renovación.
     """
     return await run_db(
         resumen_de_usuario,

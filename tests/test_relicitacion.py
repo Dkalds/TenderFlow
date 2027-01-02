@@ -108,6 +108,8 @@ def test_la_estimacion_es_un_margen_con_su_muestra() -> None:
         relicitacion_desde=date(2027, 6, 2),
         relicitacion_central=date(2027, 11, 20),
         relicitacion_hasta=date(2028, 3, 5),
+        # Tres meses antes de que empiece el margen.
+        relicitacion_preparar=date(2027, 3, 3),
         relicitacion_n=91,
         relicitacion_grupo="una",
     )
@@ -168,7 +170,7 @@ def test_hasta_cuando_esta_vivo_un_contrato(
     ("estimado", "dia"),
     [
         pytest.param({}, None, id="sin_estimar"),
-        pytest.param({"relicitacion_desde": date(2027, 6, 2)}, date(2027, 3, 3), id="tres_meses"),
+        pytest.param({"relicitacion_preparar": AYER}, AYER, id="ya_toca"),
         pytest.param({"relicitacion_limite": MANANA}, MANANA, id="ya_ha_salido"),
         pytest.param({"relicitacion_limite": AYER}, None, id="plazo_pasado"),
     ],

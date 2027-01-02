@@ -5,8 +5,8 @@
  *
  * Cada clase de compromiso enseña lo suyo, porque lo que hace falta para
  * decidir es distinto: una oportunidad o una tarea piden sus dos fechas y la
- * lista de tareas; un contrato, su fin efectivo con el origen y la ventana de
- * relicitación; una señal, la regla que la trajo. La cabecera y los datos
+ * lista de tareas; un contrato, su fin efectivo con el origen y cuándo se espera
+ * su nuevo concurso; una señal, la regla que la trajo. La cabecera y los datos
  * comunes son los mismos para las cinco.
  *
  * **Lo que se hace con el compromiso va arriba**, justo bajo el título, y los

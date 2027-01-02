@@ -5763,8 +5763,8 @@ export interface paths {
          *
          *     Cada fila lleva una sola fecha y dice de qué clase es (`due_kind`): plazo
          *     de presentación (`pursuit`, `senal`), vencimiento de una tarea (`tarea`),
-         *     inicio de la ventana de relicitación o fin efectivo de un contrato propio
-         *     (`contrato`). Una oportunidad abierta con el contrato ya adjudicado es una
+         *     y para un contrato propio (`contrato`) cuándo prepararse para el concurso
+         *     siguiente, su plazo si ya ha salido, o el fin efectivo. Una oportunidad abierta con el contrato ya adjudicado es una
          *     renovación anticipada: su `due_kind` es `relicitacion`. Las renovaciones del
          *     mercado sólo entran con `incluir_mercado=true`.
          *
@@ -5794,7 +5794,7 @@ export interface paths {
         };
         /**
          * Contratos ganados que siguen en ejecución (F4.3)
-         * @description La cartera, con la ventana de relicitación de cada contrato.
+         * @description La cartera, con cuándo se espera el concurso siguiente de cada contrato.
          *
          *     Se declara siempre de dónde sale la fecha de fin (`fecha_fin_origen`): una
          *     publicada por la fuente y una derivada de la duración no valen lo mismo en
@@ -5821,10 +5821,10 @@ export interface paths {
          * @description Los totales de la cartera, calculados en backend (ADR-014).
          *
          *     Mismo ámbito y permisos que `GET /pursuits/cartera`: quien puede leer la
-         *     cartera puede leer sus totales. Un contrato cuenta como vivo si no tiene
-         *     fecha de fin o si ésta no ha pasado; `sin_renovacion_preparada` es, de los
-         *     que vencen en seis meses, cuántos no tienen todavía oportunidad de
-         *     renovación.
+         *     cartera puede leer sus totales. Un contrato cuenta como vivo si no consta que
+         *     acabara, o si acabó pero su concurso siguiente aún puede salir o sigue en
+         *     plazo; `sin_renovacion_preparada` es, de los que vencen en seis meses, cuántos
+         *     no tienen todavía oportunidad de renovación.
          */
         get: operations["get_cartera_resumen_api_v1_pursuits_cartera_resumen_get"];
         put?: never;
@@ -5852,8 +5852,8 @@ export interface paths {
          * Poner a mano la fecha de fin de un contrato en cartera
          * @description Fija la fecha de fin que la fuente no publicó, con origen `manual`.
          *
-         *     Devuelve el contrato como queda, con su ventana de relicitación ya
-         *     calculada sobre la fecha nueva. La resincronización diaria no pisa una
+         *     Devuelve el contrato como queda, con su concurso siguiente ya estimado
+         *     sobre la fecha nueva. La resincronización diaria no pisa una
          *     fecha puesta por aquí: quien la corrige a mano sabe algo que la fuente no
          *     dijo.
          */
@@ -9151,9 +9151,9 @@ export interface components {
          * @description Los agregados de la cartera (``GET /pursuits/cartera/resumen``).
          *
          *     Se calculan aquí y no en el cliente (ADR-014): el frontend pinta cifras,
-         *     no las fabrica. Un contrato está **vivo** si no tiene fecha de fin o si
-         *     ésta no ha pasado; uno cuyo fin ya quedó atrás sigue en la tabla —nadie lo
-         *     borra— pero no está en ejecución y no cuenta como importe en ejecución.
+         *     no las fabrica. Qué contrato está **vivo** lo dice
+         *     :func:`services.relicitacion.esta_vivo`; los demás siguen en la tabla
+         *     —nadie los borra— pero no cuentan como importe en ejecución.
          */
         CarteraResumen: {
             /** Contratos Vivos */
@@ -10447,10 +10447,22 @@ export interface components {
             prorrogas_aplicadas: number;
             /** Pursuit Id */
             pursuit_id: number;
+            /** Relicitacion Central */
+            relicitacion_central?: string | null;
             /** Relicitacion Desde */
             relicitacion_desde?: string | null;
+            /** Relicitacion Grupo */
+            relicitacion_grupo?: ("ninguna" | "parcial" | "una" | "varias" | "sin_dato") | null;
             /** Relicitacion Hasta */
             relicitacion_hasta?: string | null;
+            /** Relicitacion Licitacion Id */
+            relicitacion_licitacion_id?: string | null;
+            /** Relicitacion Limite */
+            relicitacion_limite?: string | null;
+            /** Relicitacion N */
+            relicitacion_n?: number | null;
+            /** Relicitacion Preparar */
+            relicitacion_preparar?: string | null;
             /** Renovacion Pursuit Id */
             renovacion_pursuit_id?: number | null;
             /** Tecnologia */
@@ -18239,10 +18251,11 @@ export interface components {
          *       ``expediente_cerrado`` y, si ya hay adjudicación publicada, sus
          *       adjudicatarios en ``adjudicatario``. Si se abrió con el contrato ya
          *       adjudicado es una **renovación anticipada**: ``due_kind`` es
-         *       ``relicitacion``, ``due_date`` el inicio de esa ventana (NULL si no
-         *       consta cuándo acaba el contrato o si ya acabó) y ``adjudicatario`` quien
-         *       lo tiene, y lleva ``fecha_fin_efectiva``, ``fecha_fin_origen`` y la
-         *       ventana. Con la ventana ya abierta va en ``mes``, nunca en ``vencida``.
+         *       ``relicitacion``, ``due_date`` cuándo prepararse para el concurso nuevo
+         *       —o su plazo de presentación, si ya ha salido— y NULL si no se estima o
+         *       ya no se espera, y ``adjudicatario`` quien tiene el contrato. Lleva
+         *       ``fecha_fin_efectiva``, ``fecha_fin_origen`` y la estimación. Pasada la
+         *       fecha de prepararse va en ``mes``, nunca en ``vencida``.
          *     - ``hito``: los campos del pursuit al que pertenece, más ``hito``. Sin
          *       fecha, su ``banda`` es la de la oportunidad: se lee debajo de ella.
          *     - ``tarea``: los mismos campos del pursuit al que pertenece, más
@@ -18250,9 +18263,9 @@ export interface components {
          *       ``next_action`` manual de un pursuit sin tareas abiertas (se edita con
          *       ``PATCH /pursuits/{id}``, no con las rutas de tareas).
          *     - ``contrato``: ``cartera_id``, ``fecha_fin_efectiva``, ``fecha_fin_origen``,
-         *       ``relicitacion_desde``/``relicitacion_hasta``, ``renovacion_pursuit_id``
-         *       y ``prorrogas_aplicadas``; ``pursuit_id`` es la oportunidad ganada de
-         *       origen.
+         *       la estimación (``relicitacion_*``), ``renovacion_pursuit_id`` y
+         *       ``prorrogas_aplicadas``; ``pursuit_id`` es la oportunidad ganada de
+         *       origen. Con ``due_kind="relicitacion"``, la banda como en la anticipada.
          *     - ``senal``: ``rule_id``/``rule_nombre``.
          *     - ``renovacion`` (mercado, solo con ``incluir_mercado``): ``adjudicatario``,
          *       ``riesgo_cambio`` y ``fecha_fin_origen``.
@@ -18314,10 +18327,22 @@ export interface components {
             prorrogas_aplicadas?: number | null;
             /** Pursuit Id */
             pursuit_id: number | null;
+            /** Relicitacion Central */
+            relicitacion_central?: string | null;
             /** Relicitacion Desde */
             relicitacion_desde?: string | null;
+            /** Relicitacion Grupo */
+            relicitacion_grupo?: ("ninguna" | "parcial" | "una" | "varias" | "sin_dato") | null;
             /** Relicitacion Hasta */
             relicitacion_hasta?: string | null;
+            /** Relicitacion Licitacion Id */
+            relicitacion_licitacion_id?: string | null;
+            /** Relicitacion Limite */
+            relicitacion_limite?: string | null;
+            /** Relicitacion N */
+            relicitacion_n?: number | null;
+            /** Relicitacion Preparar */
+            relicitacion_preparar?: string | null;
             /** Renovacion Pursuit Id */
             renovacion_pursuit_id?: number | null;
             /** Responsible Name */
@@ -18358,8 +18383,8 @@ export interface components {
          *
          *     ``vence_semana`` mide **plazos de presentación** (pursuits, vencidos
          *     incluidos); ``acciones_hoy`` mide tareas; ``relicitaciones_abiertas``,
-         *     contratos propios cuya ventana de relicitación ya empezó sin renovación
-         *     preparada. Tres relojes distintos, tres contadores: sumarlos daría un
+         *     contratos propios a los que ya toca preparar la relicitación y no tienen
+         *     renovación preparada. Tres relojes distintos, tres contadores: sumarlos daría un
          *     número que no dice a quién le toca hacer qué.
          *
          *     La consola dejó de leer ``vence_semana``, ``go_no_go_pendientes`` y
