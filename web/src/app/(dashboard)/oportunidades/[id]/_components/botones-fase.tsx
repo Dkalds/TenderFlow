@@ -8,6 +8,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { usePuedeEscribir } from "@/hooks/use-organization";
 import { useUpdatePursuit, type UpdatePursuitInput } from "@/hooks/use-pursuits";
 import { toast } from "@/lib/toast";
+import { seguirConElFoco } from "../../_lib/foco";
 import { useFicha } from "./ficha-contexto";
 
 // Su popover no viaja con la ficha: mientras llega, los botones están pero no abren.
@@ -55,7 +56,13 @@ export function BotonesFase() {
   const paraDecidir = {
     version: pursuit.version,
     guardando: decidir.isPending,
-    onGuardar: (cambio: UpdatePursuitInput, alGuardar: () => void) => decidir.mutate(cambio, { onSuccess: alGuardar }),
+    onGuardar: (cambio: UpdatePursuitInput, alGuardar: () => void) =>
+      decidir.mutate(cambio, {
+        onSuccess: () => {
+          alGuardar();
+          seguirConElFoco(pursuit.id);
+        },
+      }),
   };
 
   // Ganada, lo que toca ya no está en esta ficha: es ejecutar el contrato.
@@ -76,7 +83,12 @@ export function BotonesFase() {
       const { destino } = accion;
       mover.mutate(
         { status: destino, expected_version: pursuit.version },
-        { onSuccess: () => toast.success(`Pasa a ${statusLabel(destino)}`) },
+        {
+          onSuccess: () => {
+            toast.success(`Pasa a ${statusLabel(destino)}`);
+            seguirConElFoco(pursuit.id);
+          },
+        },
       );
     }
   };
@@ -91,9 +103,12 @@ export function BotonesFase() {
       <Button
         type="button"
         variant={conDudas ? "outline" : "default"}
-        disabled={bloqueo != null || mover.isPending}
+        disabled={bloqueo != null}
+        // `aria-disabled` mientras se mueve: el botón sigue ahí con el paso siguiente, y con `disabled` perdería el foco.
+        aria-disabled={mover.isPending || undefined}
+        className="aria-disabled:opacity-50"
         aria-describedby={bloqueo ? motivoId : undefined}
-        onClick={avanzar}
+        onClick={mover.isPending ? undefined : avanzar}
       >
         {accion.etiqueta}
       </Button>

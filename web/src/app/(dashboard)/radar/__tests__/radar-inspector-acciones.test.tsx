@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 const { alternar, rol } = vi.hoisted(() => ({ alternar: vi.fn(() => true), rol: { activo: "member" } }));
 vi.mock("@/hooks/use-organization", () => ({ useRolActivo: () => rol.activo }));
@@ -23,10 +23,29 @@ const TENDER = { id_externo: "ES-1", titulo: "Soporte SAP", url: null } as unkno
 
 function pintar(decisiones?: Descarte["decisiones"], tender = TENDER) {
   const h = { onDismiss: vi.fn(), onAplazar: vi.fn(), onFollowed: vi.fn(), onOpenPursuit: vi.fn() };
-  const dismiss = vi.fn();
-  render(<InspectorAcciones tender={tender} opening={false} descarte={{ decisiones, dismiss }} {...h} />);
-  return { ...h, dismiss };
+  const [dismiss, restaurar] = [vi.fn(), vi.fn()];
+  render(<InspectorAcciones tender={tender} opening={false} descarte={{ decisiones, dismiss, restaurar }} {...h} />);
+  return { ...h, dismiss, restaurar };
 }
+
+type Decision = NonNullable<NonNullable<Descarte["decisiones"]>["historial"]>[number];
+const decision = (extra: Partial<Decision>): Decision => ({
+  id_externo: "ES-1",
+  accion: null,
+  autor_id: null,
+  cambio: false,
+  creado: "2026-12-01T10:00:00Z",
+  equipo: false,
+  hasta: null,
+  motivo: null,
+  restaurado_at: null,
+  restaurado_por: null,
+  revisar_si: null,
+  vigente: true,
+  ...extra,
+});
+const fuera = (extra: Partial<Decision>, puede_decidir_equipo = false) =>
+  pintar({ ids: ["ES-1"], puede_decidir_equipo, historial: [decision(extra)] });
 
 function pulsar(name: string | RegExp, recordarEn?: string) {
   const h = pintar();
@@ -94,6 +113,24 @@ describe("InspectorAcciones", () => {
     fireEvent.click(screen.getByRole("button", { name: "Descartar solo para mí" }));
     expect(h.dismiss).toHaveBeenCalledWith(TENDER, { equipo: false, motivo: "Fuera de zona", revisar_si: null });
     expect(h.onDismiss).not.toHaveBeenCalled();
+  });
+
+  it("lo pospuesto dice hasta cuándo y se restaura: no ofrece descartar ni volver a posponer", () => {
+    const h = fuera({ accion: "posponer", hasta: "2027-01-20T10:00:00Z" });
+    expect(screen.getByText(/^Pospuesta hasta 20/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Descartar|Silenciar|Posponer/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Restaurar" }));
+    expect(h.restaurar).toHaveBeenCalledWith("ES-1", false);
+  });
+
+  it("lo que descartó el equipo lo restaura quien decide por él, y nadie más", () => {
+    const h = fuera({ equipo: true }, true);
+    fireEvent.click(screen.getByRole("button", { name: "Restaurar para el equipo" }));
+    expect(h.restaurar).toHaveBeenCalledWith("ES-1", true);
+    cleanup();
+    fuera({ equipo: true });
+    expect(screen.getByText("Descartada para el equipo")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Restaurar/ })).toBeNull();
   });
 
   it.each([

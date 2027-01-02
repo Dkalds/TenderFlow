@@ -21,6 +21,8 @@ export type AccionError = "solicitar_acceso" | "reenviar_enlace";
 export interface Fallo {
   texto: string;
   accion?: AccionError;
+  /** El `id` del campo que hay que corregir, si lo que falló fue el formulario. */
+  campo?: "email" | "password";
 }
 
 /** `detail` de los 403 de `/auth/login` y `/auth/register` (`api/routes/auth.py`). */

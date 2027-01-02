@@ -8,7 +8,7 @@
  * Mismo criterio que la pantalla de webhooks.
  */
 
-import type * as React from "react";
+import * as React from "react";
 import { Copy } from "lucide-react";
 import { Aviso } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
@@ -24,13 +24,21 @@ export function SecretoNuevo({
   children?: React.ReactNode;
   onCerrar: () => void;
 }) {
+  // El botón que la creó se desactiva o se va, y el foco caería al documento.
+  const copiar = React.useRef<HTMLButtonElement>(null);
+  React.useEffect(() => copiar.current?.focus(), [secreto]);
   return (
     <Aviso tone="warning" role="alert" title="Guarda esta clave ahora">
       <p className="text-muted-foreground">No se puede volver a ver. Si la pierdes, tendrás que crear otra.</p>
       {children && <p className="mt-1">{children}</p>}
       <code className="bg-muted text-tf-meta mt-2 block overflow-x-auto rounded-md p-2 font-mono">{secreto}</code>
       <div className="mt-2 flex gap-2">
-        <Button size="sm" variant="outline" onClick={() => void copiarAlPortapapeles(secreto, "Clave copiada")}>
+        <Button
+          ref={copiar}
+          size="sm"
+          variant="outline"
+          onClick={() => void copiarAlPortapapeles(secreto, "Clave copiada")}
+        >
           <Copy aria-hidden="true" />
           Copiar
         </Button>

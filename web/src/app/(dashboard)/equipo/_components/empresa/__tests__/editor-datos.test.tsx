@@ -7,6 +7,7 @@ import { cuerpos, respuesta, servir } from "@/test/respuesta-api";
 import { EditorDatos } from "../editor-datos";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 
 const AJUSTES = {
   ...respuestaDeContrato("/api/v1/organizations/{organization_id}/settings"),

@@ -10,6 +10,7 @@
  */
 
 import * as React from "react";
+import { AvisoCambiosSinGuardar, type Guardia } from "@/components/aviso-cambios-sin-guardar";
 import { PanelError } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -30,6 +31,7 @@ interface Props {
   organizationId: number;
   familia: Familia;
   onGuardado: () => void;
+  guardia?: Guardia;
 }
 
 export function EditorCapacidad(props: Props) {
@@ -50,7 +52,13 @@ export function EditorCapacidad(props: Props) {
   );
 }
 
-function Formulario({ organizationId, familia, onGuardado, guardado }: Props & { guardado: OrganizationCapabilities }) {
+function Formulario({
+  organizationId,
+  familia,
+  onGuardado,
+  guardia,
+  guardado,
+}: Props & { guardado: OrganizationCapabilities }) {
   const guardar = useSaveOrganizationCapabilities(organizationId);
   const enElServidor = guardado.referencias ?? [];
   const [edicion, setEdicion] = React.useState<{ filas: OrganizationCapabilitiesIn[Familia]; base: Referencia[] }>();
@@ -91,6 +99,7 @@ function Formulario({ organizationId, familia, onGuardado, guardado }: Props & {
 
   return (
     <form ref={formulario} className="space-y-5" noValidate onSubmit={enviar}>
+      <AvisoCambiosSinGuardar activo={borrador !== undefined} guardia={guardia} />
       {familia === "certificaciones" ? (
         <Filas
           de="papeles"

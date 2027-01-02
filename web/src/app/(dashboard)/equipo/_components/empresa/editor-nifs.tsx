@@ -14,10 +14,14 @@
 
 import * as React from "react";
 import { Plus, Trash2 } from "lucide-react";
+import { ApiError } from "@/lib/api-client";
+import { idError } from "@/lib/forms/campo";
 import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+import { AvisoCambiosSinGuardar, type Guardia } from "@/components/aviso-cambios-sin-guardar";
 import { PanelError } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
-import { Field } from "@/components/ui/field";
+import { ariaDeField, ERROR_CAMPO, Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -35,23 +39,49 @@ function aBorrador(nifs: OrganizationNifIn[]): OrganizationNifIn[] {
   }));
 }
 
+const VACIA: OrganizationNifIn = { nif: "", razon_social: "", principal: false };
+
+const enfocarNif = (indice: number) => document.getElementById(`nif-${indice}`)?.focus();
+
 export function EditorNifs({
   organizationId,
   canManage,
   onGuardado,
+  guardia,
 }: {
   organizationId: number;
   canManage: boolean;
   onGuardado: () => void;
+  guardia?: Guardia;
 }) {
   const nifs = useOrganizationNifs(organizationId, canManage);
   const guardar = useSaveOrganizationNifs(organizationId);
   const [edicion, setEdicion] = React.useState<Record<"filas" | "base", OrganizationNifIn[]> | null>(null);
 
   const persistidos = React.useMemo(() => aBorrador(nifs.data?.nifs ?? []), [nifs.data]);
-  const filas = edicion ? conLoGuardadoDespues(edicion.filas, edicion.base, persistidos, claveNif) : persistidos;
-  const setBorrador = (nuevas: OrganizationNifIn[]) => setEdicion({ filas: nuevas, base: persistidos });
-  const sucio = JSON.stringify(filas) !== JSON.stringify(persistidos);
+  const filas = edicion
+    ? conLoGuardadoDespues(edicion.filas, edicion.base, persistidos, claveNif)
+    : persistidos.length > 0
+      ? persistidos
+      : [VACIA];
+  const [fallo, setFallo] = React.useState<{ indice: number; texto: string } | null>(null);
+  const setBorrador = (nuevas: OrganizationNifIn[]) => {
+    setEdicion({ filas: nuevas, base: persistidos });
+    setFallo(null);
+  };
+  const senalar = (indice: number, texto: string) => {
+    if (indice < 0) return;
+    setFallo({ indice, texto });
+    enfocarNif(indice);
+  };
+  const sucio =
+    JSON.stringify(filas.filter(({ nif, razon_social }) => nif || razon_social)) !== JSON.stringify(persistidos);
+
+  // Sin ninguno declarado, la hoja se abre para escribir el primero.
+  const estrena = nifs.data !== undefined && persistidos.length === 0;
+  React.useEffect(() => {
+    if (estrena) enfocarNif(0);
+  }, [estrena]);
 
   const actualizar = (indice: number, cambio: Partial<OrganizationNifIn>) => {
     setBorrador(filas.map((fila, i) => (i === indice ? { ...fila, ...cambio } : fila)));
@@ -64,6 +94,10 @@ export function EditorNifs({
   };
 
   const submit = async () => {
+    // Las filas sin NIF no se mandan: la que lleve razón social se perdería al guardar. Y de uno
+    // de menos de 4 caracteres la API no dice cuál es.
+    const aMedias = filas.findIndex(({ nif, razon_social }) => (nif.trim() ? nif.trim().length < 4 : razon_social));
+    if (aMedias >= 0) return senalar(aMedias, "Escribe el NIF completo de esta empresa o quita la fila.");
     try {
       await guardar.mutateAsync(
         filas
@@ -77,8 +111,17 @@ export function EditorNifs({
       setEdicion(null);
       toast.success("Identidad fiscal guardada");
       onGuardado();
-    } catch {
-      // El aviso lo da el global de mutaciones, con el meta.errorTitle del hook (D6).
+    } catch (error) {
+      // El aviso lo da el global de mutaciones, con el meta.errorTitle del hook (D6). La API
+      // dice cuál rechaza: entre comillas, el que no vale; tras dos puntos, el repetido.
+      const motivo = error instanceof ApiError && error.status === 422 ? error.message : "";
+      senalar(
+        filas.findLastIndex(
+          (fila) =>
+            fila.nif.trim() && (motivo.includes(`'${fila.nif.trim()}'`) || motivo.includes(`: ${claveNif(fila)}.`)),
+        ),
+        motivo,
+      );
     }
   };
 
@@ -105,7 +148,7 @@ export function EditorNifs({
         />
       ) : (
         <>
-          {filas.length === 0 && (
+          {persistidos.length === 0 && (
             <p className="text-tf-meta text-muted-foreground">
               Todavía no hay ningún NIF declarado: el cierre de las oportunidades se seguirá marcando a mano.
             </p>
@@ -116,10 +159,12 @@ export function EditorNifs({
                 <Input
                   id={`nif-${indice}`}
                   value={fila.nif}
+                  maxLength={32}
                   className="font-mono"
                   // Formato de ejemplo de un CIF español, no una credencial:
                   // detect-secrets lo lee como cadena hexadecimal.
                   placeholder="B12345678" // pragma: allowlist secret
+                  {...ariaDeField(`nif-${indice}`, { error: fallo?.indice === indice ? fallo.texto : null })}
                   onChange={(event) => actualizar(indice, { nif: event.target.value })}
                 />
               </Field>
@@ -148,6 +193,12 @@ export function EditorNifs({
               >
                 <Trash2 aria-hidden="true" />
               </Button>
+              {/* Bajo la fila y no dentro del campo: ahí lo subiría por encima de los demás. */}
+              {fallo?.indice === indice && (
+                <p id={idError(`nif-${indice}`)} className={cn(ERROR_CAMPO, "basis-full")}>
+                  {fallo.texto}
+                </p>
+              )}
             </div>
           ))}
           {(nifs.data?.nifs ?? []).some((fila) => fila.empresa_id != null) && (
@@ -165,7 +216,10 @@ export function EditorNifs({
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => setBorrador([...filas, { nif: "", razon_social: "", principal: false }])}
+              onClick={() => {
+                setBorrador([...filas, VACIA]);
+                setTimeout(() => enfocarNif(filas.length));
+              }}
             >
               <Plus aria-hidden="true" />
               Añadir NIF
@@ -176,6 +230,7 @@ export function EditorNifs({
               </Button>
             )}
           </div>
+          <AvisoCambiosSinGuardar activo={sucio} guardia={guardia} />
         </>
       )}
     </div>

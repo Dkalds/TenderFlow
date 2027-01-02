@@ -44,6 +44,7 @@ export const FilaEnPlazo = memo(function FilaEnPlazo({
   fila,
   indice,
   columnas,
+  fuera,
   compacta,
   abierta,
   marcada,
@@ -53,7 +54,12 @@ export const FilaEnPlazo = memo(function FilaEnPlazo({
   onMarcar,
   onEnfocar,
   ...util
-}: PropsFila & { columnas: readonly Columna[]; compacta: boolean; onEnfocar: (indice: number) => void }) {
+}: PropsFila & {
+  columnas: readonly Columna[];
+  fuera: readonly Columna[];
+  compacta: boolean;
+  onEnfocar: (indice: number) => void;
+}) {
   const { lic, id } = fila;
   // Lo que ya tiene su columna no se repite bajo el título.
   const debajo = (compacta ? AL_LADO : DEBAJO).filter((d) => !columnas.includes(d) && fila.valores[d][0] !== SIN_DATO);
@@ -137,6 +143,7 @@ export const FilaEnPlazo = memo(function FilaEnPlazo({
             (compacta || esCifra(columna)) && "whitespace-nowrap",
             esCifra(columna) && "tf-tnum text-right",
             i === columnas.length - 1 && "pr-6",
+            fuera.includes(columna) && "max-lg:hidden",
           )}
         >
           <Celda fila={fila} columna={columna} compacta={compacta} {...util} />

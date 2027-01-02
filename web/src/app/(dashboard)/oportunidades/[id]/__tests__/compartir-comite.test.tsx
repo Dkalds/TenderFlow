@@ -76,6 +76,7 @@ describe("CompartirComite", () => {
 
     expect(await screen.findByText(`${window.location.origin}/compartido/abc`)).toBeInTheDocument();
     expect(screen.getByText("Cópialo ahora (no se vuelve a mostrar):")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Copiar/ })).toHaveFocus();
     expect(escrituras(api)).toEqual([
       ["POST", `${RUTA}?organization_id=7`, { etiqueta: "Comité jueves", dias_validez: 7 }],
     ]);

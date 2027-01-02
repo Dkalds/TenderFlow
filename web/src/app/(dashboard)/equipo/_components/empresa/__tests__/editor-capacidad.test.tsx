@@ -7,6 +7,7 @@ import { cuerpos, servir } from "@/test/respuesta-api";
 import { EditorCapacidad } from "../editor-capacidad";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 
 const GUARDADO = {
   organization_id: 7,
