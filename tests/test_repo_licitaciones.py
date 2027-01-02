@@ -142,6 +142,8 @@ def test_la_ventana_de_drift_incluye_ambos_extremos(db) -> None:
 
 _CONSULTAS: list[tuple[type[Any], Callable[[], list[Any]]]] = [
     (f.LicitacionResumenRow, lambda: _repo.get_by_ids(["L1"])),
+    (f.LicitacionResumenRow, lambda: _repo.list_cursor()),
+    (f.LicitacionEnPlazoRow, lambda: _repo.list_de_ids(["L1"])),
     (f.ProximaRow, lambda: _repo.proximas(estados=["PRE"])[0]),
     (f.TechScoreRow, lambda: _repo.tech_scores_for("L1")),
     (f.CandidatoEtiquetadoRow, lambda: _repo.get_unlabelled_candidates()),

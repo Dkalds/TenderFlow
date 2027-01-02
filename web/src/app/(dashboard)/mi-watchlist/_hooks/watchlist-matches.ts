@@ -7,6 +7,7 @@
  * resultado que devuelve el servidor.
  */
 
+import { plazoVisual } from "@/components/pursuits/pursuit-presenters";
 import { estaCerrada } from "@/lib/estados";
 import { daysLeft } from "@/lib/utils";
 import type { ApiRule, MatchItem } from "./watchlist-rule-types";
@@ -74,6 +75,18 @@ export function llegoTarde(r: Fechas, ahora?: number): boolean {
 /** Nueva para quien vigila: publicada esta semana, o llegada esta semana. */
 export function esNueva(r: Fechas, ahora?: number): boolean {
   return esReciente(r.fecha_publicacion, ahora) || llegoTarde(r, ahora);
+}
+
+/**
+ * Un sistema dinámico en el que aún se entra no ha vencido ni está cerrado, aunque conste
+ * adjudicado o haya pasado su plazo, que es el de la primera fase: va como una abierta sin fecha.
+ */
+export function comoAbierta<
+  F extends { fecha_limite?: string | null; estado?: string | null; admite_empresas?: boolean },
+>(fila: F): F {
+  if (!fila.admite_empresas) return fila;
+  const pasado = plazoVisual(fila.fecha_limite)?.banda === "pasado";
+  return { ...fila, estado: null, fecha_limite: pasado ? null : fila.fecha_limite };
 }
 
 /**

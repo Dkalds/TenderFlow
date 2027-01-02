@@ -12,6 +12,7 @@ from db.repositories.base import csv_values
 from db.sql_fragments import (
     codigo_normalizado_sql,
     columna_nucleo_sql,
+    en_plazo_sql,
     en_provincias_sql,
     escape_like,
     exclude_duplicados_presentacion_sql,
@@ -141,6 +142,7 @@ def build_licitaciones_where(
     alias: str | None = None,
     nucleo: bool = False,
     presentacion: bool = False,
+    en_plazo: str | None = None,
 ) -> tuple[str, list[object]]:
     """Construye el ``WHERE`` (dialecto qmark) desde :class:`LicitacionesFilters`.
 
@@ -194,6 +196,9 @@ def build_licitaciones_where(
     CPV, forecast, tipos) y sus drill-downs son métricas que siguen contando
     sobre el ámbito entero. El anti-join lee ``id_externo``, que
     ``idx_lic_analitica`` incluye desde v199 (``tests/test_v144_indices_analitica.py``).
+
+    ``en_plazo`` (un día ISO) deja lo que enseña ``list_en_plazo`` ese día: con
+    ``solo_abiertas``, también los SDA adjudicados que siguen vivos.
     """
 
     def col(name: str) -> str:
@@ -228,7 +233,15 @@ def build_licitaciones_where(
     if estados:
         clauses.append(_in_clause(col("estado"), estados))
         params.extend(estados)
-    if filters.solo_abiertas:
+    if en_plazo:
+        tipada = None if nucleo else False
+        clauses.append(
+            en_plazo_sql(
+                alias or "licitaciones", solo_abiertas=filters.solo_abiertas, tipada=tipada
+            )
+        )
+        params.extend([en_plazo, en_plazo])
+    elif filters.solo_abiertas:
         clauses.append(abierta_sql(col("estado")))
     if filters.importe_min is not None:
         clauses.append(f"{col_nucleo('importe')} >= %s")

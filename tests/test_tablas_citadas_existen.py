@@ -22,8 +22,9 @@ _FUENTES = (_REPO_ROOT / "db", _REPO_ROOT / "services")
 #: Nombres tras FROM/JOIN que no son tablas del esquema. Si crece mucho, el
 #: extractor está mal, no el esquema.
 _NO_SON_TABLAS = frozenset(
-    # CTEs y subconsultas con alias, que se definen en la propia sentencia.
-    {"base", "d", "datos", "filas", "s", "sub", "t", "x"}
+    # CTEs y subconsultas con alias, que se definen en la propia sentencia o, como
+    # `enlaces` (`db/repositories/marcos.py`), en un fragmento que otro módulo importa.
+    {"base", "d", "datos", "enlaces", "filas", "s", "sub", "t", "x"}
     # Funciones de conjunto de Postgres, no relaciones.
     | {"generate_series", "jsonb_array_elements", "jsonb_array_elements_text", "jsonb_each"}
     | {"jsonb_populate_record", "jsonb_to_recordset", "unnest"}

@@ -775,11 +775,31 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Desde la cabecera abre la oportunidad (o va a la que ya existe, sin
   duplicarla) y descarga el dossier de decisión en PDF.
 
-### CU-36 — Leer un acuerdo marco o un sistema dinámico como tal
+### CU-36 — Saber en qué acuerdos marco y sistemas dinámicos entrar
 
 - **Quién:** quien evalúa un expediente para su organización. **Dónde:**
-  `/detalle`, pestaña Competencia del panel lateral y sección Competencia de la
-  ficha completa; y Agenda › Renovaciones.
+  `/detalle`, con la vista «Marcos y SDA» de Licitaciones, la pestaña Competencia
+  del panel lateral y la sección Competencia de la ficha completa; y Agenda ›
+  Renovaciones.
+- Con la vista «Marcos y SDA» ve los que admiten empresas hoy, el que más genera
+  arriba. Un sistema dinámico sigue ahí mientras dura, aunque haya pasado la
+  fecha límite de su primera fase o ya conste adjudicado, y su ficha dice que
+  sigue admitiendo empresas; un acuerdo marco, solo mientras se licita. De TED solo
+  están los que siguen en plazo: su anuncio no distingue el sistema de un contrato
+  dentro de él.
+- De cada uno ve lo adjudicado en los últimos 12 meses y en cuántos contratos,
+  en dos cifras que no se suman: los contratos basados que la fuente enlaza con
+  él y, aparte, los que su órgano ha adjudicado en sistemas del mismo tipo sin
+  que la fuente diga de cuál salen. Los de otros órganos adheridos no se pueden
+  atribuir y no se cuentan. En la ficha ve los últimos ejemplos. Sin ninguno
+  sale «sin dato», no cero.
+- Si abre una oportunidad en un sistema dinámico, la agenda y la ficha no la dan por
+  vencida ni por adjudicada mientras el sistema dure, tampoco con la solicitud
+  presentada: lo que se publica son las empresas que ya han entrado, y el aviso lo dice
+  así. El resultado de la suya lo anota la organización.
+- Puede seguirlo como cualquier licitación, y cuando aparece un contrato basado
+  que la fuente enlaza con él recibe «Contrato basado nuevo» en la campana y en
+  su resumen por correo, una vez por contrato.
 - En un acuerdo marco o un sistema dinámico de adquisición ve cuántas empresas
   están admitidas y cuáles —una por empresa, con sus lotes, no una por fila de
   adjudicación—, y hasta cuándo está vivo, con la fecha rotulada «estimada»
@@ -1333,7 +1353,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-33** Mantener la integración del equipo por webhook | [test_escenario_webhooks.py](../tests/test_escenario_webhooks.py) (x2) | — | [test_routes_webhooks.py](../tests/test_routes_webhooks.py)<br>[conexiones-view.test.tsx](../web/src/app/(dashboard)/equipo/_components/conexiones/__tests__/conexiones-view.test.tsx)<br>[webhook-row.test.tsx](../web/src/app/(dashboard)/ops/_components/webhooks/__tests__/webhook-row.test.tsx) |
 | **CU-34** Arrancar por lo que da valor | — | [recorrido-primeros-pasos.spec.ts](../web/e2e/recorrido-primeros-pasos.spec.ts) | [descubrir.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/descubrir.test.tsx)<br>[empresa-view.test.tsx](../web/src/app/(dashboard)/equipo/_components/empresa/__tests__/empresa-view.test.tsx)<br>[primeros-pasos.test.tsx](../web/src/app/(dashboard)/resumen/_components/__tests__/primeros-pasos.test.tsx) |
 | **CU-35** Decidir desde la ficha si se presenta | [test_escenario_ficha_decidir.py](../tests/test_escenario_ficha_decidir.py) | [recorrido-ficha-decidir.spec.ts](../web/e2e/recorrido-ficha-decidir.spec.ts) | [test_unit_dossier_licitacion.py](../tests/test_unit_dossier_licitacion.py)<br>[requisitos-indicios.test.tsx](../web/src/components/ficha/__tests__/requisitos-indicios.test.tsx) |
-| **CU-36** Leer un acuerdo marco o un sistema dinámico como tal | [test_escenario_marcos.py](../tests/test_escenario_marcos.py) | — | [test_unit_marcos.py](../tests/test_unit_marcos.py)<br>[ficha-marco.test.tsx](../web/src/components/ficha/__tests__/ficha-marco.test.tsx) |
+| **CU-36** Saber en qué acuerdos marco y sistemas dinámicos entrar | [test_escenario_marcos.py](../tests/test_escenario_marcos.py)<br>[test_escenario_plazos_del_pliego.py](../tests/test_escenario_plazos_del_pliego.py) | — | [test_unit_marcos.py](../tests/test_unit_marcos.py)<br>[en-plazo-view.test.tsx](../web/src/app/(dashboard)/detalle/__tests__/en-plazo-view.test.tsx) (x4)<br>[ficha-marco.test.tsx](../web/src/components/ficha/__tests__/ficha-marco.test.tsx) |
 | **CU-37** Citar los documentos propios de la organización | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py) | — | [test_unit_memoria_organizacion.py](../tests/test_unit_memoria_organizacion.py)<br>[adjuntos-panel.test.tsx](../web/src/components/pursuits/__tests__/adjuntos-panel.test.tsx)<br>[citas-organizacion.test.tsx](../web/src/components/pursuits/__tests__/citas-organizacion.test.tsx) |
 | **CU-38** Ver lo que un contrato ha acabado costando y si su órgano suele ampliarlos | [test_escenario_modificaciones.py](../tests/test_escenario_modificaciones.py) | — | [test_connectors_modificaciones_ted.py](../tests/test_connectors_modificaciones_ted.py)<br>[test_unit_modificaciones_contrato.py](../tests/test_unit_modificaciones_contrato.py)<br>[test_v180_contrato_modificaciones_migration.py](../tests/test_v180_contrato_modificaciones_migration.py)<br>[ficha-modificaciones.test.tsx](../web/src/components/ficha/__tests__/ficha-modificaciones.test.tsx) |
 | **CU-39** Empezar la memoria técnica en Word desde el guion | [test_escenario_memoria_tecnica.py](../tests/test_escenario_memoria_tecnica.py) | — | [test_unit_memoria_docx.py](../tests/test_unit_memoria_docx.py)<br>[guion-oferta.test.tsx](../web/src/components/pliego/__tests__/guion-oferta.test.tsx) |

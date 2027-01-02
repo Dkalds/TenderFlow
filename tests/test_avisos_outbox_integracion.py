@@ -29,6 +29,7 @@ from scheduler.jobs import event_dispatch
 from services import avisos_outbox
 from services.notifications import get_user_alerts
 from shared.identity import user_key_from_email
+from tests.semilla_ficha import duplicado
 from tests.usuarios import crear_miembro, crear_usuario_con_organizacion
 
 _ID = "G1-EXP-1"
@@ -242,6 +243,101 @@ def test_dos_seguidores_del_mismo_expediente_tienen_su_linea_de_digest(seguidora
         str(f["recipient_email"]) for f in WatchlistRepository().load_pending_digests("daily")
     }
     assert destinatarios == {"g1-seguidora@example.test", "g1-otro@example.test"}
+
+
+def test_un_basado_nuevo_del_marco_que_sigues_avisa_una_vez(seguidora, correo):
+    user_id, org_id = seguidora
+    ayer = _hace(days=1)
+    for ident, campos in {
+        "ted:NUEVO": {"marco_ref": _ID, "primera_extraccion": ayer, "titulo": "Licencias"},
+        "ted:VISTO-HACE-UN-MES": {"marco_ref": _ID, "primera_extraccion": _hace(days=30)},
+        # Una carga de histórico: recién visto, pero de hace un año.
+        "ted:HISTORICO": {
+            "marco_ref": _ID,
+            "primera_extraccion": ayer,
+            "fecha_publicacion": _hace(days=365)[:10],
+        },
+        "ted:MARCO-AJENO": {},
+        "ted:DE-OTRO": {"marco_ref": "ted:MARCO-AJENO", "primera_extraccion": ayer},
+    }.items():
+        _lic(ident, fuente="ted", **campos)
+
+    assert avisos_outbox.emitir_basados_nuevos() == 1
+    (payload,) = _payloads("licitacion.cambiada")
+    assert (payload["id_externo"], payload["basado_id"]) == (_ID, "ted:NUEVO")
+    assert payload["organization_id"] == org_id
+    # La ventana lo vuelve a leer en cada pasada.
+    assert avisos_outbox.emitir_basados_nuevos() == 0
+
+    event_dispatch.dispatch_pending()
+    (alerta,) = get_user_alerts(organization_id=org_id, user_id=user_id)
+    assert alerta["title"].startswith("Contrato basado nuevo")
+    assert alerta["body"] == "Licencias"
+    (linea,) = WatchlistRepository().load_pending_digests("daily")
+    assert linea["licitacion_id"] == _ID
+
+
+def test_un_basado_que_despues_se_empareja_con_su_fila_de_placsp_no_avisa_otra_vez(seguidora):
+    _lic("ted:BASADO", fuente="ted", marco_ref=_ID, primera_extraccion=_hace(days=1))
+    assert avisos_outbox.emitir_basados_nuevos() == 1
+
+    _lic("BASADO", primera_extraccion=_hace())
+    duplicado("ted:BASADO", "BASADO", "confirmed")
+    assert avisos_outbox.emitir_basados_nuevos() == 0
+
+
+@pytest.mark.parametrize("compartido", [_ID, "OTRO-MARCO"])
+def test_un_basado_que_cita_dos_marcos_avisa_una_vez_a_quien_sigue_cualquiera(
+    seguidora, compartido
+):
+    user_id, org_id = seguidora
+    otro = crear_miembro(org_id, "g1-otro@example.test")
+    _lic("OTRO-MARCO")
+    _seguir("g1-otro@example.test", otro, org_id, id_externo="OTRO-MARCO")
+    with connect() as c:
+        c.execute(
+            "UPDATE watchlist_items SET visibility = CASE WHEN id_externo = %s "
+            "THEN 'organization' ELSE 'private' END",
+            (compartido,),
+        )
+    _lic("ted:BASADO", fuente="ted", marco_ref=_ID, primera_extraccion=_hace(days=6))
+    _lic("pscp:BASADO", fuente="pscp", marco_ref="OTRO-MARCO", primera_extraccion=_hace(days=2))
+    duplicado("ted:BASADO", "pscp:BASADO", "confirmed")
+
+    assert avisos_outbox.emitir_basados_nuevos() == 1
+    (payload,) = _payloads("licitacion.cambiada")
+    assert {s["user_id"] for s in payload["seguidores"]} == {user_id, otro}
+    # Sale al webhook del equipo: nombra el marco compartido, no el favorito privado.
+    assert (payload["id_externo"], payload.get("personal")) == (compartido, None)
+
+    # Un enlace sale de la ventana antes que el otro, y el aviso pudo ir por ese.
+    with connect() as c:
+        c.execute(
+            "UPDATE licitaciones SET primera_extraccion = %s WHERE id_externo = 'ted:BASADO'",
+            (_hace(days=8),),
+        )
+    assert avisos_outbox.emitir_basados_nuevos() == 0
+
+
+@pytest.mark.parametrize("solo_la_duplicada", [True, False])
+def test_avisa_a_quien_sigue_cualquier_fila_del_marco(tmp_db, solo_la_duplicada):
+    """La que enseña el producto es la de PLACSP, pero se pudo seguir antes la de TED."""
+    ana, org_id = crear_usuario_con_organizacion("g1-ana@example.test")
+    luis = crear_miembro(org_id, "g1-luis@example.test")
+    _lic(_ID)
+    _lic("ted:MARCO", fuente="ted")
+    duplicado("ted:MARCO", _ID, "confirmed")
+    _seguir("g1-ana@example.test", ana, org_id, id_externo="ted:MARCO")
+    if not solo_la_duplicada:
+        _seguir("g1-luis@example.test", luis, org_id)
+    _lic("ted:BASADO", fuente="ted", marco_ref="ted:MARCO", primera_extraccion=_hace(days=1))
+
+    # Un aviso para la organización, aunque se sigan las dos filas.
+    assert avisos_outbox.emitir_basados_nuevos() == 1
+    (payload,) = _payloads("licitacion.cambiada")
+    assert payload["id_externo"] == _ID
+    esperados = {ana} if solo_la_duplicada else {ana, luis}
+    assert {s["user_id"] for s in payload["seguidores"]} == esperados
 
 
 @pytest.fixture()

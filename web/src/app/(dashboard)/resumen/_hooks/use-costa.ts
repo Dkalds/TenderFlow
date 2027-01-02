@@ -59,11 +59,12 @@ export function useCosta() {
   const novedades = useNovedades();
 
   const hoy = cierres.data?.desde ?? diaISO();
-  const enPlazo = cierres.data?.kpis.en_plazo;
+  const enPlazo = cierres.data?.kpis.abiertas;
   const caben = enPlazo != null && enPlazo > 0 && enPlazo <= POCAS;
   const lista = useCierres({ desde: hoy, limite: POCAS }, caben);
-  // Sin sus nombres se enseñan como cuando son muchas: puntos, y el tramo con más cierres.
-  const sonPocas = caben && !lista.isError;
+  // Sin sus nombres se enseñan como cuando son muchas: puntos, y el tramo con más cierres. Igual
+  // si falta alguna: un sistema dinámico que sigue vivo está en plazo y no cierra.
+  const sonPocas = caben && !lista.isError && !(lista.data && lista.data.items.length < enPlazo);
 
   const equipo = useMemo(() => {
     const items = agenda.data?.items ?? [];
@@ -130,7 +131,7 @@ export function useCosta() {
       ? null
       : titularDe({
           hoy,
-          enPlazo: mercado.kpis.en_plazo,
+          enPlazo: mercado.kpis.abiertas,
           cierranHoy: mercado.kpis.vencen_hoy,
           proximo: dias.find(({ dia }) => dia > 0) ?? null,
           diaPico: mercado.dia_pico ? diasDesde(hoy, mercado.dia_pico.fecha) : null,
@@ -194,7 +195,7 @@ export function useCosta() {
         // ámbito, y solo si fallan dice el total.
         puerta:
           hidratado && mercado && !cierres.isPlaceholderData && !novedades.isPending
-            ? puertaLicitaciones(mercado.kpis.en_plazo, hoy, novedades.data, rango.desde)
+            ? puertaLicitaciones(mercado.kpis.abiertas, hoy, novedades.data, rango.desde)
             : null,
         falla: cierres.isError,
       },

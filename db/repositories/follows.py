@@ -50,6 +50,7 @@ from typing import TYPE_CHECKING, Any, TypedDict
 from db import lecturas
 from db.database import connect, connect_read
 from db.repositories.base import rows_to_dicts, typed_rows
+from db.sql_fragments import admite_empresas_sql
 from observability.logging import get_logger
 
 if TYPE_CHECKING:
@@ -458,6 +459,7 @@ class FavoritoListado(TypedDict):
     estado: str | None
     fecha_publicacion: str | None
     fecha_limite: str | None
+    admite_empresas: bool
 
 
 def favoritos_desde_follows(
@@ -482,7 +484,7 @@ def favoritos_desde_follows(
         "       CASE WHEN wi.user_id = %s OR (wi.user_id IS NULL "
         "       AND wi.user_key = clave_legada_de_usuario(%s)) THEN wi.nota END AS nota, "
         "       l.titulo, l.organo_contratacion, l.importe, l.estado, l.fecha_publicacion, "
-        "       l.fecha_limite "
+        f"       l.fecha_limite, {admite_empresas_sql()} AS admite_empresas "
         "FROM follows f "
         "LEFT JOIN watchlist_items wi "
         "  ON wi.id_externo = f.target_id AND wi.user_key = f.user_key "

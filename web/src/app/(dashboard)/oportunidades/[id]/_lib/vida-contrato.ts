@@ -21,7 +21,8 @@ export type ContratoPublicado = Pick<
 > &
   Partial<Pick<LicitacionDetail, "duracion_valor" | "duracion_unidad" | "lotes">>;
 
-type Oportunidad = Pick<Pursuit, "status" | "tender_deadline" | "expected_award" | "adjudicacion" | "lote_numero">;
+type Oportunidad = Pick<Pursuit, "status" | "tender_deadline" | "expected_award" | "adjudicacion" | "lote_numero"> &
+  Partial<Pick<Pursuit, "admite_empresas">>;
 
 export interface Hito {
   clave: "publicada" | "hoy" | "cierre" | "adjudicacion" | "inicio";
@@ -123,7 +124,8 @@ export function vidaDe({
   ahora?: number;
 }): Vida {
   const hoy = diaISO(ahora);
-  const cierre = pursuit.tender_deadline ?? l.fecha_limite;
+  // En un sistema dinámico vivo, la fecha del anuncio era la de su primera fase: no ha cerrado.
+  const cierre = pursuit.tender_deadline ?? (pursuit.admite_empresas ? null : l.fecha_limite);
   const inicio = l.fecha_inicio ? diaDe(l.fecha_inicio) : null;
   // El inicio publicado es un plan: sin adjudicar, su fecha pasa y no ha empezado nada.
   const adjudicado = pursuit.status === "won" || pursuit.adjudicacion?.fecha_adjudicacion != null;

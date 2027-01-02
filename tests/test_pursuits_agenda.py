@@ -563,6 +563,42 @@ class TestAnticipada:
         assert (item.banda, item.due_kind, item.cuenta_en) == ("en_resolucion", "plazo", [])
 
 
+class TestSdaVivo:
+    """En un sistema dinámico se entra mientras dura, aunque ya haya admitidas."""
+
+    def _sda(self, plazo: str | None, **fila: Any) -> Any:
+        return _item_pursuit(
+            plazo,
+            tender_estado="ADJ",
+            adjudicatarios="Indra",
+            **{"anticipada": True, "admite_empresas": True, "contrato_fin": "2030-05-31", **fila},
+        )
+
+    @pytest.mark.parametrize(
+        ("plazo", "banda", "dias"),
+        # Pasada la primera fase, el repositorio no da plazo: no hay día que cumplir.
+        [(None, "sin_fecha", None), ("2026-08-20", "semana", 7)],
+    )
+    def test_ni_cerrado_ni_vencido_ni_a_la_espera_de_relicitacion(
+        self, plazo: str | None, banda: str, dias: int | None
+    ) -> None:
+        item = self._sda(plazo)
+        assert (item.banda, item.urgencia, item.dias_restantes) == (banda, banda, dias)
+        assert (item.due_kind, item.expediente_cerrado, item.adjudicatario) == (
+            "plazo",
+            False,
+            None,
+        )
+
+    def test_con_la_solicitud_presentada_las_admitidas_no_son_el_resultado(self) -> None:
+        item = self._sda(None, status="submitted")
+        assert (item.banda, item.expediente_cerrado, item.adjudicatario) == (
+            "en_resolucion",
+            False,
+            None,
+        )
+
+
 class TestContadores:
     """Cada fila dice en qué contadores cuenta, y el contador es ese recuento.
 

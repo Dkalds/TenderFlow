@@ -136,7 +136,11 @@ _FIELDS = [
     "classification-cpv",
     "publication-date",
     "deadline-receipt-tender-date-lot",
+    # BT-1311: el plazo para pedir participar, el único de un restringido o un SDA.
+    "deadline-receipt-request-date-lot",
     "notice-type",
+    # BT-105. Ver _sistema_y_marco.
+    "procedure-type",
     "links",
     # BT-15 / BT-615: dónde publica el comprador los pliegos. Ver _documents_url.
     "document-url-lot",
@@ -428,7 +432,9 @@ def _sistema_y_marco(
     - ``dps-usage-lot`` (BT-766) distinto de ``none`` en una convocatoria:
       establece el sistema dinámico. En una adjudicación no hay campo que
       diga si es la del sistema o la de un contrato específico, y queda sin
-      dato (66 avisos).
+      dato (66 avisos). Igual en una convocatoria abierta (``procedure-type``,
+      BT-105): de las cuatro miradas el 2027-01-02, dos eran contratos
+      específicos y las otras dos sí establecían el sistema.
 
     Los dos campos presentes y a ``none`` es «ninguno»; sin ellos, sin dato.
 
@@ -452,7 +458,8 @@ def _sistema_y_marco(
     if marco - {"none"}:
         return "marco", None
     if sda - {"none"}:
-        return ("sda" if tipo_aviso.startswith("cn") else None), None
+        establece = tipo_aviso.startswith("cn") and notice.get("procedure-type") != "open"
+        return ("sda" if establece else None), None
     return ("ninguno" if marco and sda else None), None
 
 
@@ -847,7 +854,8 @@ def _licitacion_de_aviso(
         tipo_contrato=tipo,
         estado=estado,
         fecha_publicacion=_first_date(notice.get("publication-date")),
-        fecha_limite=_first_date(notice.get("deadline-receipt-tender-date-lot")),
+        fecha_limite=_first_date(notice.get("deadline-receipt-tender-date-lot"))
+        or _first_date(notice.get("deadline-receipt-request-date-lot")),
         url=url,
         raw_keywords=raw_keywords,
         tecnologia=tecnologia,

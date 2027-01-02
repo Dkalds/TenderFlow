@@ -66,7 +66,9 @@ async def resumen_novedades(
     provincia: Provincia = None,
     procedimiento: Procedimiento = None,
     solo_abiertas: bool = Query(default=False, description="Sólo las que siguen abiertas"),
-    en_plazo: bool = Query(default=False, description="Sólo las que cierran hoy o después"),
+    en_plazo: bool = Query(
+        default=False, description="Sólo las que enseña `/licitaciones/en-plazo`"
+    ),
     ctx: Principal = Depends(require_analytics_auth),
 ) -> ResumenNovedadesResult:
     """Licitaciones publicadas desde tu última visita, en el ámbito pedido.

@@ -12,9 +12,10 @@ import {
   paramsComunes,
   vistaDeEstado,
 } from "../estado";
-import { pasa, puestos } from "../filtros";
-import { vistasDe, vistaSobre } from "../vistas";
-import { fila, FILAS, HOY } from "./fixtures";
+import { pasa, puestos, type Fila } from "../filtros";
+import { ordenar } from "../orden";
+import { alPulsarVista, vistasDe, vistaSobre } from "../vistas";
+import { fila, FILAS, HOY, ids, rotulo } from "./fixtures";
 
 const LLENA =
   "tecnologia=SAP%2CORACLE&sin_ccaa=Catalu%C3%B1a&importe_min=100000&score_min=75&orden=importe.desc%2Ccierre&grupo=cierre&cols=organo%2Cimporte";
@@ -171,6 +172,41 @@ describe("vistas fijas", () => {
     const grandes = pulsar(1, semana);
     expect(puestas(grandes)).toEqual(["Cierran en 7 días", "De 1 M € o más"]);
     expect(consultaDe(pulsar(0, grandes))).toBe("ccaa=Madrid&importe_min=1000000");
+  });
+
+  describe("marcos y SDA", () => {
+    const delOrgano = { sistema_contratacion: "sda", negocio_del_organo: { contratos: 3, importe: 9e6 } } as const;
+    const marcos = (filas: readonly Fila[]) => vistasDe(filas, HOY).find(({ nombre }) => nombre === "Marcos y SDA");
+    const pulsarla = (filas: readonly Fila[], estado = inicial) => ({
+      ...estado,
+      ...alPulsarVista(marcos(filas)!, estado),
+    });
+    const ENLAZADO = fila("e", {
+      sistema_contratacion: "marco",
+      negocio_enlazado: { contratos: 1, importe: 2e4 },
+    });
+
+    it("deja los dos, lo que más genera arriba y sus cifras a la vista; al quitarla, todo vuelve", () => {
+      const puesta = pulsarla([fila("s", delOrgano)], estadoDeConsulta("ccaa=Madrid"));
+      expect(decodeURIComponent(consultaDe(puesta))).toBe(
+        "ccaa=Madrid&sistema=marco,sda&orden=basados_organo.desc&cols=sistema,basados_organo,cierre,score",
+      );
+      expect(consultaDe(pulsarla([fila("s", delOrgano)], puesta))).toBe("ccaa=Madrid");
+      // El orden que se ha cambiado después se queda.
+      const porCierre = { ...puesta, orden: [{ por: "cierre", desc: false }] as const };
+      expect(consultaDe(pulsarla([fila("s", delOrgano)], porCierre))).toBe("ccaa=Madrid&orden=cierre");
+    });
+
+    it("lo enlazado manda sobre lo del órgano, y solo ocupa columna si hay alguno", () => {
+      const filas = [fila("s", delOrgano), ENLAZADO, fila("n", { sistema_contratacion: "sda" })];
+      const { orden, columnas } = pulsarla(filas);
+      expect(columnas).toEqual(["sistema", "basados", "basados_organo", "cierre", "score"]);
+      expect(ids(ordenar(filas, orden, rotulo))).toBe("esn");
+    });
+
+    it("sin ninguno en plazo no se ofrece", () => {
+      expect(marcos([fila("x", { sistema_contratacion: "basado_sda" })])).toBeUndefined();
+    });
   });
 
   it("la del Score pide lo más exigente que cumple alguna, y sin ninguna que llegue no se ofrece", () => {

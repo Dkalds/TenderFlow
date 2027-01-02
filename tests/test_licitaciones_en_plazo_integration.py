@@ -85,6 +85,131 @@ def test_es_el_mismo_conjunto_que_cuenta_el_cursor(sesion: Sesion) -> None:
     assert cursor["total"] == len(_items(sesion))
 
 
+def test_un_sda_sigue_en_la_lista_mientras_dura(sesion: Sesion) -> None:
+    """Se entra hasta que acaba, aunque ya conste adjudicado o cerrase la primera fase."""
+    sda = {"sistema_contratacion": "sda", "fecha_limite": None, "fecha_publicacion": _dia(-90)}
+    fin = _dia(900)[:10]
+    for id_externo, campos in {
+        # Navarra publica así sus admitidas: «adjudicado», con el fin del sistema.
+        "SDA-ADMITIDAS": {"estado": "ADJ", "fecha_fin": fin},
+        "SDA-PRIMERA-FASE": {"fecha_limite": _dia(-60), "fecha_fin": fin},
+        # Sin fecha de fin: cuatro años desde que se publicó, y «sin fecha» en la lista.
+        "SDA-DURACION": {"estado": "ADJ", "duracion_valor": 4, "duracion_unidad": "ANN"},
+        "SDA-ACABADO": {"estado": "ADJ", "fecha_fin": _dia(-1)[:10]},
+        "SDA-SIN-FECHAS": {"estado": "ADJ"},
+        "SDA-ANUNCIADO": {"estado": "PRE", "fecha_fin": fin},
+        "SDA-ANULADO": {"estado": "ANUL", "fecha_fin": fin},
+        # En TED puede ser un contrato específico, que ya está cerrado a los de fuera.
+        "SDA-TED": {"fuente": "ted", "fecha_fin": fin},
+        # En un acuerdo marco adjudicado ya no se entra.
+        "MARCO": {"estado": "ADJ", "fecha_fin": fin, "sistema_contratacion": "marco"},
+    }.items():
+        sembrar_licitacion(id_externo, "SDA de licencias", **{**sda, **campos})
+
+    cierres = {i["id_externo"]: i["fecha_limite"] for i in _items(sesion)}
+    assert {i: f for i, f in cierres.items() if i not in {"HOY", "CERCA", "LEJOS"}} == {
+        "SDA-ADMITIDAS": fin,
+        "SDA-PRIMERA-FASE": fin,
+        "SDA-DURACION": None,
+    }
+
+    # Buscar entre las abiertas trae los mismos, y «fuera de plazo», los demás.
+    busqueda = {"q": "licencias", "en_plazo": "true"}
+    ids = sesion.get("/licitaciones/ids", params=busqueda).json()["ids"]
+    assert set(ids) == {"SDA-ADMITIDAS", "SDA-PRIMERA-FASE", "SDA-DURACION"}
+    fuera = sesion.get("/licitaciones/fuera-de-plazo").json()["id_externo"]
+    assert not set(fuera) & set(ids)
+    assert {"SDA-ACABADO", "SDA-SIN-FECHAS", "SDA-TED", "MARCO"} <= set(fuera)
+
+
+def test_el_resumen_cuenta_los_de_la_lista(sesion: Sesion) -> None:
+    """«N licitaciones en plazo» abre la lista: cuentan lo mismo, con los SDA vivos."""
+    hoy, fin = _dia(0)[:10], _dia(900)[:10]
+    sda = {"sistema_contratacion": "sda", "estado": "ADJ", "fecha_limite": None}
+    nuevo, viejo = _dia(0)[:10], _dia(-90)[:10]
+    for id_externo, campos in {
+        "SDA-CON-FIN": {"fecha_fin": fin, "fecha_publicacion": nuevo},
+        "SDA-SIN-FIN": {"duracion_valor": 4, "duracion_unidad": "ANN", "fecha_publicacion": viejo},
+        "SDA-FASE-PASADA": {"fecha_limite": _dia(-60), "fecha_fin": fin},
+        "SDA-ACABADO": {"fecha_fin": _dia(-1)[:10], "fecha_publicacion": nuevo},
+    }.items():
+        sembrar_licitacion(id_externo, "SDA", **{**sda, **campos})
+    lista = {i["id_externo"]: i["fecha_limite"] for i in _items(sesion)}
+    assert set(lista) == {
+        *("HOY", "CERCA", "LEJOS"),
+        *("SDA-CON-FIN", "SDA-SIN-FIN", "SDA-FASE-PASADA"),
+    }
+
+    ventana = {"desde": hoy, "hasta": _dia(30)[:10], "solo_abiertas": "true"}
+    calendario = sesion.get("/analytics/calendario/vencimientos", params=ventana).json()
+    kpis = calendario["kpis"]
+    assert kpis["abiertas"] == len(lista)
+    # «N después del …» abre la lista desde ese día.
+    lejos = [f for f in lista.values() if f and f > _dia(31)[:10]]
+    assert calendario["abiertas_despues"] == len(lejos) == 3
+    # El calendario pinta cierres, y un SDA vivo no cierra: HOY, CERCA y LEJOS.
+    assert (kpis["en_plazo"], calendario["despues"]) == (3, 1)
+    assert sum(d["count"] for d in calendario["dias"]) == 2
+    assert (kpis["vencen_hoy"], kpis["vencen_7d"]) == (1, 2)
+
+    # Las nuevas son parte de las que están en plazo.
+    novedades = sesion.get(
+        "/analytics/resumen/novedades", params={"solo_abiertas": "true", "en_plazo": "true"}
+    ).json()
+    assert [n["id_externo"] for n in novedades["sample"]] == ["SDA-CON-FIN"]
+
+
+def test_el_listado_con_clave_no_sabe_de_sda_vivos(sesion: Sesion) -> None:
+    """Su contrato es público: «abierta» es el estado, y la fecha, la que publicó la fuente."""
+    sda = {"sistema_contratacion": "sda", "fecha_fin": _dia(900)[:10]}
+    sembrar_licitacion("SDA-FASE-HOY", "SDA", fecha_limite=_dia(0), **sda)
+    sembrar_licitacion("SDA-FASE-PASADA", "SDA", fecha_limite=_dia(-60), **sda)
+    sembrar_licitacion("SDA-ADJUDICADO", "SDA", fecha_limite=None, estado="ADJ", **sda)
+
+    abiertas = {"solo_abiertas": "true", "cierre_desde": hoy_peninsular().isoformat()}
+    for orden in ({}, {"sort": "-importe"}):
+        pagina = sesion.get("/licitaciones/cursor", params={**abiertas, **orden}).json()
+        cierres = {i["id_externo"]: i["fecha_limite"] for i in pagina["items"]}
+        assert set(cierres) == {"HOY", "CERCA", "LEJOS", "SDA-FASE-HOY"}
+        assert cierres["SDA-FASE-HOY"] == _dia(0)
+
+
+def test_un_sda_no_cierra_el_dia_que_acaba_su_primera_fase(sesion: Sesion) -> None:
+    """La lista quita a su hora lo que cierra hoy: ese día ya lleva el fin del sistema."""
+    fin, hoy = _dia(900)[:10], _dia(0)[:10]
+    casos = {
+        "FASE-HOY": ({"fecha_limite": _dia(0), "fecha_fin": fin}, fin),
+        "FASE-PASADA": ({"fecha_limite": _dia(-60), "fecha_fin": fin}, fin),
+        "FASE-ABIERTA": ({"fecha_limite": _dia(30), "fecha_fin": fin}, _dia(30)),
+        # Muchos órganos ponen de plazo el fin del sistema: el último día vale su hora.
+        "ACABA-HOY": ({"fecha_limite": _dia(0), "fecha_fin": hoy}, _dia(0)),
+        # De TED no se sabe si es el sistema o un contrato dentro de él.
+        "TED": ({"fecha_limite": _dia(0), "fecha_fin": fin, "fuente": "ted"}, _dia(0)),
+    }
+    for id_externo, (campos, _) in casos.items():
+        sembrar_licitacion(id_externo, "SDA", sistema_contratacion="sda", **campos)
+    cierres = {i["id_externo"]: i["fecha_limite"] for i in _items(sesion)}
+    assert {i: cierres[i] for i in casos} == {i: cierre for i, (_, cierre) in casos.items()}
+
+
+def test_sin_el_negocio_de_los_marcos_la_lista_se_sirve_igual_y_lo_dice(
+    sesion: Sesion, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sembrar_licitacion("SDA", "SDA", fecha_limite=_dia(50), sistema_contratacion="sda")
+
+    def _falla(*_a: object, **_k: object) -> None:
+        raise RuntimeError("sin basados")
+
+    with monkeypatch.context() as m:
+        m.setattr("db.repositories.marcos.negocio", _falla)
+        cuerpo = sesion.get("/licitaciones/en-plazo").json()
+    assert (cuerpo["sin_negocio"], len(cuerpo["items"])) == (True, 4)
+    assert (cuerpo["sin_score"], cuerpo["sin_pliegos"]) == (False, False)
+
+    # No se guarda: la siguiente ya lo cuenta.
+    assert sesion.get("/licitaciones/en-plazo").json()["sin_negocio"] is False
+
+
 def test_el_score_es_el_del_ranking_y_cambia_con_el_perfil(sesion: Sesion) -> None:
     def del_ranking() -> dict[str, tuple[int, str]]:
         filas = sesion.get("/analytics/scoring", params={"ids": "HOY,CERCA,LEJOS"}).json()

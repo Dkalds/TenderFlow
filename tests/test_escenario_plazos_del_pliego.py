@@ -219,6 +219,71 @@ def test_cu42_ganada_la_garantia_se_cuenta_desde_la_adjudicacion(sesion):
     assert _hitos(sesion) == {}
 
 
+def test_cu36_en_un_sda_vivo_la_oportunidad_sigue_abierta(sesion):
+    """CU-36 — con la primera fase pasada y empresas ya admitidas, aún se puede entrar."""
+    hoy = hoy_peninsular()
+    visita = hoy + timedelta(days=3)
+    sembrar_licitacion(
+        "EXP-SDA",
+        "SDA de software",
+        sistema_contratacion="sda",
+        estado="ADJ",
+        fecha_limite=(hoy - timedelta(days=90)).isoformat(),
+        fecha_fin=(hoy + timedelta(days=900)).isoformat(),
+    )
+    doc = sembrar_documento("EXP-SDA")
+    # El de la primera fase se cuenta desde su plazo, que ya pasó: no queda pendiente.
+    plazos = [
+        _plazo(doc, "Visita", f"El {visita:%d/%m/%Y}", visita),
+        _plazo(doc, "Consultas", "6 días naturales antes de la fecha límite de presentación"),
+        _plazo(doc, "Garantía definitiva", "10 días naturales desde la adjudicación"),
+    ]
+    sembrar_ficha("EXP-SDA", critical_deadlines=plazos)
+    sembrar_adjudicacion("EXP-SDA", "ADMITIDA SL", fecha_adjudicacion=hoy.isoformat())
+    pursuit_id = abrir_oportunidad(sesion, "EXP-SDA")["id"]
+
+    def de_la_agenda() -> tuple[Any, ...]:
+        agenda = exigir(sesion.get("/pursuits/agenda"))["items"]
+        [fila] = [i for i in agenda if i["kind"] == "pursuit"]
+        return fila["banda"], fila["expediente_cerrado"], fila["adjudicatario"]
+
+    def de_la_ficha() -> tuple[Any, ...]:
+        ficha = exigir(sesion.get(f"/pursuits/{pursuit_id}"))
+        return ficha["tender_deadline"], ficha["admite_empresas"], ficha["adjudicacion"]
+
+    def control() -> dict[str, Any]:
+        return exigir(sesion.get(f"/pursuits/{pursuit_id}/kit/control"))
+
+    assert set(_hitos(sesion)) == {"Visita"}
+    assert de_la_agenda() == ("sin_fecha", False, None)
+    assert de_la_ficha() == (None, True, None)
+    assert exigir(sesion.get("/pursuits", params={"plazo": "vencido"}))["total"] == 0
+    assert "El plazo de presentación ha vencido." not in control()["bloqueos"]
+    assert "Confirma el vencimiento exacto en el anuncio." not in control()["avisos"]
+    assert "SUMMARY:Plazo:" not in _calendario(sesion)
+
+    # Pedida la entrada, las que ya estaban siguen sin ser el resultado de esta: ni su
+    # adjudicación pone fecha a la garantía.
+    presentar(sesion, pursuit_id, offer_price_eur=200_000)
+    assert de_la_agenda() == ("en_resolucion", False, None)
+    assert de_la_ficha() == (None, True, None)
+    assert _hitos(sesion)["Garantía definitiva"]["due_date"] is None
+    huella = control()["huella"]
+    mover(sesion, pursuit_id, status="lost", outcome_reason_code="precio")
+    assert exigir(sesion.get(f"/pursuits/{pursuit_id}"))["recurso_adjudicacion"] is None
+    assert _hitos(sesion) == {}
+    [cierre] = exigir(sesion.get("/pursuits/direccion"))["retrospectiva"]
+    assert cierre["adjudicatarios"] is None
+
+    # Al acabar el sistema vuelve a constar su plazo: la oferta no ha cambiado por eso.
+    with connect() as c:
+        c.execute(
+            "UPDATE licitaciones SET fecha_fin = %s", ((hoy - timedelta(days=1)).isoformat(),)
+        )
+    assert de_la_ficha()[0] is not None
+    assert control()["huella"] == huella
+
+
 @pytest.mark.parametrize(
     ("tipos_anuncio", "ancla"),
     [("DOC_CD,DOC_CN", True), ("DOC_CN,DOC_PIN_RTL", False), (None, False)],

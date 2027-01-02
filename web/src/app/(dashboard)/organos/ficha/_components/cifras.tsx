@@ -1,11 +1,7 @@
 import { StatCell, StatStrip } from "@/components/console/panel";
 import type { OrganoCifras } from "@/hooks/use-organos";
-import { diaISO, EMPTY, formatCompactCurrency, formatNumber, formatPercent } from "@/lib/utils";
-
-// «Licitaciones» no enlaza: la lista busca por texto e incluye las listas de contratos ya
-// celebrados, y diría otra cifra. Entre las abiertas no hay ninguna de esas.
-export const hrefAbiertas = (organo: string) =>
-  `/detalle?solo_abiertas=true&cierre_desde=${diaISO()}&q=${encodeURIComponent(organo)}`;
+import { hrefAbiertas } from "@/lib/plazo-licitaciones";
+import { EMPTY, formatCompactCurrency, formatNumber, formatPercent } from "@/lib/utils";
 
 export const formatDias = (dias: number | null) => (dias == null ? EMPTY : formatNumber(Math.round(dias)));
 
@@ -14,10 +10,12 @@ export function Cifras({ cifras }: { cifras: OrganoCifras }) {
   return (
     <section aria-label="Cifras">
       <StatStrip columns={6}>
+        {/* «Licitaciones» no enlaza: la lista busca por texto e incluye las listas de contratos ya
+            celebrados, y diría otra cifra. Entre las abiertas no hay ninguna de esas. */}
         <StatCell
           label="Abiertas"
           value={formatNumber(cifras.abiertas)}
-          href={cifras.abiertas > 0 ? hrefAbiertas(cifras.organo) : undefined}
+          href={cifras.abiertas > 0 ? hrefAbiertas({ q: cifras.organo }) : undefined}
         />
         <StatCell label="Vencen en 12 meses" value={formatNumber(cifras.vencen)} />
         <StatCell label="Licitaciones" value={formatNumber(cifras.licitaciones)} />

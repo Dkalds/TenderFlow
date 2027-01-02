@@ -128,6 +128,11 @@ describe("las cifras", () => {
     expect(cifras.getByText("93%")).toBeInTheDocument();
     // La lista busca por el nombre, que no es la misma cuenta: se ofrece como búsqueda, no detrás de la cifra.
     expect(cifras.queryByRole("link", { name: /Licitaciones/ })).toBeNull();
+    // Sin acotar el cierre: un sistema dinámico sin fecha de fin está entre las abiertas y no lo cumple.
+    expect(cifras.getByRole("link")).toHaveAttribute(
+      "href",
+      `/detalle?${new URLSearchParams({ q: "Aena. Dirección de Contratación" })}`,
+    );
     expect(screen.getByRole("link", { name: "Buscar sus licitaciones" })).toHaveAttribute(
       "href",
       `/detalle?${new URLSearchParams({ q: "Aena. Dirección de Contratación", plazo: "todas" })}`,

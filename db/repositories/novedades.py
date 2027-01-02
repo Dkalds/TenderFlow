@@ -9,11 +9,13 @@ sin usarlo.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, TypedDict
 
 from db.database import connect_read
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
+from db.repositories.marcos import ENLACES_SQL
 from db.sql_fragments import (
+    admite_empresas_sql,
     cortes_publicacion_noticia,
     fechas_ts_lectura_activa,
     instante_sql,
@@ -23,6 +25,7 @@ from shared.dates import instante_utc
 
 __all__ = [
     "AvisosSeguidosRepository",
+    "BasadoNuevoRow",
     "NovedadesRepository",
 ]
 
@@ -56,7 +59,8 @@ class NovedadesRepository:
         with connect_read() as c:
             cur = c.execute(
                 "SELECT h.id_externo, h.captured_at, h.changed_fields, h.snapshot_json, "
-                "       l.titulo, l.estado, l.fecha_limite, l.importe, l.organo_contratacion "
+                "       l.titulo, l.estado, l.fecha_limite, l.importe, l.organo_contratacion, "
+                f"      {admite_empresas_sql()} AS admite_empresas "
                 "FROM licitaciones_history h "
                 "JOIN watchlist_items w ON w.id_externo = h.id_externo "
                 "JOIN licitaciones l ON l.id_externo = h.id_externo "
@@ -121,7 +125,8 @@ class NovedadesRepository:
         with connect_read() as c:
             cur = c.execute(
                 "SELECT h.id_externo, h.captured_at, h.changed_fields, h.snapshot_json, "
-                "       l.titulo, l.estado, l.fecha_limite, l.importe, l.organo_contratacion "
+                "       l.titulo, l.estado, l.fecha_limite, l.importe, l.organo_contratacion, "
+                f"      {admite_empresas_sql()} AS admite_empresas "
                 "FROM licitaciones_history h "
                 "JOIN licitaciones l ON l.id_externo = h.id_externo "
                 f"WHERE h.id_externo = %s AND {capturado} >= {param_instante_sql()} "
@@ -208,6 +213,26 @@ _SEGUIDO = (
 )
 
 
+#: El ``id_externo`` de ``{col}``, que es canónico, y los de sus duplicados confirmados.
+_TODOS_SUS_IDS = (
+    "ARRAY(SELECT {col} UNION ALL SELECT d.licitacion_id FROM licitaciones_duplicados d "
+    "WHERE d.canonical_id = {col} AND d.status = 'confirmed')"
+)
+
+
+class BasadoNuevoRow(TypedDict):
+    """Un contrato basado recién enlazado y el marco del que cuelga."""
+
+    marco_id: str
+    #: Con los duplicados del marco: se sigue la fila que cada uno encontró.
+    marco_ids: list[str]
+    marco_titulo: str
+    basado_id: str
+    #: Con los duplicados del basado: pudo avisarse antes de saber que eran el mismo.
+    basado_ids: list[str]
+    basado_titulo: str
+
+
 class AvisosSeguidosRepository:
     """Candidatos de los avisos F5.1 del outbox, por cursor de id.
 
@@ -269,3 +294,27 @@ class AvisosSeguidosRepository:
                 (desde_id, hasta_id, limit),
             )
             return rows_to_dicts(cur)
+
+    def basados_nuevos(self, *, desde_iso: str) -> list[BasadoNuevoRow]:
+        """Los basados que la fuente enlazó desde entonces con su marco, lo siga alguien o no.
+
+        Con la publicación reciente además: una carga de histórico enlaza contratos viejos.
+        Basta un enlace reciente para que salgan todos los suyos: el aviso pudo ir por el otro.
+        """
+        _, publicado = cortes_publicacion_noticia(desde_iso)
+        with connect_read() as c:
+            cur = c.execute(
+                f"WITH {ENLACES_SQL} "
+                f"SELECT e.marco_id, {_TODOS_SUS_IDS.format(col='e.marco_id')} AS marco_ids, "
+                "       m.titulo AS marco_titulo, "
+                f"      e.basado_id, {_TODOS_SUS_IDS.format(col='e.basado_id')} AS basado_ids, "
+                "       b.titulo AS basado_titulo "
+                "FROM enlaces e "
+                "JOIN licitaciones m ON m.id_externo = e.marco_id "
+                "JOIN licitaciones b ON b.id_externo = e.basado_id "
+                "WHERE e.basado_id IN (SELECT basado_id FROM enlaces WHERE visto >= %s) "
+                "  AND b.fecha_publicacion >= %s "
+                "ORDER BY e.visto, e.basado_id",
+                (desde_iso, publicado),
+            )
+            return typed_rows(BasadoNuevoRow, rows_to_dicts(cur))

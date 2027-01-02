@@ -53,6 +53,12 @@ describe("vidaDe", () => {
     expect(vida({}, { tender_deadline }).hitos.find(({ clave }) => clave === "cierre")?.que).toBe(que);
   });
 
+  it("un sistema dinámico vivo no cerró con el plazo de su primera fase", () => {
+    const publicado = { fecha_limite: "2026-03-01" };
+    expect(claves(vida(publicado, { tender_deadline: null }))).toContain("cierre");
+    expect(claves(vida(publicado, { tender_deadline: null, admite_empresas: true }))).not.toContain("cierre");
+  });
+
   it("el último año a medias dice cuánto le queda", () => {
     expect(vida({ duracion_valor: 18, duracion_unidad: "MON" }).tramos[1]).toMatchObject({
       titulo: "Año 2",

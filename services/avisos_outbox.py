@@ -15,7 +15,9 @@ Tres reglas comunes:
 - **Cursor, no ventana.** Cada productor guarda en ``ingestion_cursors`` hasta
   dónde leyó (id de ``documentos``, ``primera_extraccion`` de
   ``licitaciones``). Una pasada caída no pierde nada y una pasada repetida no
-  duplica.
+  duplica. La excepción es :func:`emitir_basados_nuevos`, que relee los últimos
+  :data:`VENTANA_BASADOS` porque el enlace puede llegar después que la fila: no
+  repite porque mira lo que ya avisó, y solo pierde lo que pase de esos días.
 - **La primera pasada no mira atrás.** Sin cursor, se fija en el máximo actual
   y no se emite nada: encender esto no puede convertir el histórico entero en
   avisos (la misma decisión que la antigüedad máxima del despachador). La
@@ -32,6 +34,7 @@ from datetime import UTC, datetime, timedelta
 
 from db.database import get_cursor, set_cursor
 from db.events import (
+    Seguidor,
     append_domain_event,
     eventos_de_agregados,
     seguidores_de_licitaciones,
@@ -39,7 +42,7 @@ from db.events import (
 from db.repositories.cuentas import CuentasRepository
 from db.repositories.novedades import AvisosSeguidosRepository
 from observability.logging import get_logger
-from services.avisos import aviso_documento_nuevo, destino_por_organizacion
+from services.avisos import aviso_basado_nuevo, aviso_documento_nuevo, destino_por_organizacion
 from services.avisos_perfil import emitir_nuevas_para_ti
 from services.avisos_renovacion_segmento import emitir_vencimientos_de_segmentos
 
@@ -61,6 +64,9 @@ FRANJA_VENCIMIENTO_DIAS = 7
 #: con holgura una transacción de ``db/upsert.py::_upsert_chunk`` (cada
 #: sentencia acotada por ``statement_timeout``); el aviso sale ese rato tarde.
 MARGEN_COMMIT_CUENTAS = timedelta(minutes=10)
+#: Hasta cuándo es nuevo un contrato basado. Cubre una semana de fichas de la PSCP sin leer;
+#: más larga, quien empieza a seguir un marco recibiría de golpe los de antes.
+VENTANA_BASADOS = timedelta(days=7)
 
 #: Techo de filas por productor y pasada. Si se llena, el cursor avanza sólo
 #: hasta la última fila leída y el resto sale en la pasada siguiente.
@@ -80,6 +86,7 @@ class ResumenAvisos:
     """Cuántos eventos escribió cada productor en la pasada."""
 
     documentos: int = 0
+    basados: int = 0
     publicaciones: int = 0
     vencimientos: int = 0
     segmentos: int = 0
@@ -156,6 +163,69 @@ def emitir_documentos_nuevos() -> int:
     # el resto sale en la pasada siguiente; si no, hasta el tope fijado arriba.
     nuevo = int(filas[-1]["documento_id"]) if len(filas) >= LOTE_DOCUMENTOS else hasta
     set_cursor(CURSOR_DOCUMENTOS, last_entry_id=str(nuevo))
+    return emitidos
+
+
+# ── Contratos basados de un marco seguido ────────────────────────────────────
+
+
+def emitir_basados_nuevos() -> int:
+    """Un ``licitacion.cambiada`` en el marco seguido por cada contrato basado que se le enlaza.
+
+    Solo avisan los que su fuente enlaza (TED y PSCP): de los de PLACSP no se sabe de qué
+    marco son. Una ventana y no un cursor, porque en la PSCP el enlace llega con la ficha,
+    horas después que la fila.
+    """
+    filas = _avisos.basados_nuevos(desde_iso=(datetime.now(UTC) - VENTANA_BASADOS).isoformat())
+    marcos = {marco_id for fila in filas for marco_id in fila["marco_ids"]}
+    avisados = {
+        (e["payload"].get("basado_id"), e["payload"].get("organization_id"))
+        for eventos in eventos_de_agregados("licitacion.cambiada", "licitacion", marcos).values()
+        for e in eventos
+    }
+    seguidores = seguidores_de_licitaciones(marcos)
+    # Sus dos fuentes pueden citar marcos distintos: sale en dos filas, con un aviso para todos.
+    del_basado: dict[frozenset[str], list[Seguidor]] = {}
+    for fila in filas:
+        del_basado.setdefault(frozenset(fila["basado_ids"]), []).extend(
+            s for i in fila["marco_ids"] for s in seguidores.get(i, [])
+        )
+    emitidos = 0
+    for fila in filas:
+        marco_id, basado_id = fila["marco_id"], fila["basado_id"]
+        aviso = aviso_basado_nuevo(fila["basado_titulo"])
+        siguen_este = [s for i in fila["marco_ids"] for s in seguidores.get(i, [])]
+        destinos = destino_por_organizacion(del_basado[frozenset(fila["basado_ids"])])
+        for organization_id, destino in destinos.items():
+            # El que sale al equipo nombra un marco que alguien sigue a la vista, no uno privado.
+            if not any(
+                s["organization_id"] == organization_id
+                and (not s["privado"] or destino.get("personal"))
+                for s in siguen_este
+            ):
+                continue
+            if any((i, organization_id) in avisados for i in fila["basado_ids"]):
+                continue
+            append_domain_event(
+                "licitacion.cambiada",
+                marco_id,
+                "licitacion",
+                {
+                    "id_externo": marco_id,
+                    "licitacion_id": marco_id,
+                    "titulo": fila["marco_titulo"],
+                    "changed_fields": ["contrato_basado"],
+                    "history_id": None,
+                    "basado_id": basado_id,
+                    "subtipo": aviso.subtipo,
+                    "aviso_titulo": aviso.titulo,
+                    "aviso_detalle": aviso.detalle,
+                    **destino,
+                },
+                organization_id=organization_id,
+            )
+            avisados.update((i, organization_id) for i in fila["basado_ids"])
+            emitidos += 1
     return emitidos
 
 
@@ -333,6 +403,7 @@ def emitir_avisos() -> ResumenAvisos:
     resumen = ResumenAvisos()
     for nombre, productor in (
         ("documentos", emitir_documentos_nuevos),
+        ("basados", emitir_basados_nuevos),
         ("publicaciones", emitir_avisos_de_cuentas),
         ("vencimientos", emitir_vencimientos_de_cuentas),
         ("segmentos", emitir_vencimientos_de_segmentos),

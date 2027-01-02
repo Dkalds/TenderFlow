@@ -13,7 +13,7 @@ import { useUiStore } from "@/lib/ui-store";
 import { cn, formatNumber } from "@/lib/utils";
 import { pasa, puestos, SIN_FILTROS } from "../../_lib/en-plazo/filtros";
 import { enFrase } from "../../_lib/en-plazo/titular";
-import { vistasDe, vistaSobre } from "../../_lib/en-plazo/vistas";
+import { alPulsarVista, vistasDe, vistaSobre } from "../../_lib/en-plazo/vistas";
 import type { Mesa } from "../../_hooks/use-mesa";
 import { CampoFrase } from "./campo-frase";
 import { enfocarTitular, Titular, TrozosMovil, useTrozos } from "./titular";
@@ -35,7 +35,7 @@ function ElegirPlazo({ mesa: { estado, filtrar }, className }: { mesa: Mesa; cla
 
 /** Las vistas fijas, cada una con las que dejaría, y detrás las que se han guardado con nombre. */
 function Vistas({ mesa }: { mesa: Mesa }) {
-  const { estado, todas, filas, filtros, hoy, filtrar, abrir } = mesa;
+  const { estado, todas, filas, filtros, hoy, cambiar, abrir } = mesa;
   const { plazo } = estado;
   const boton = useRef<HTMLButtonElement>(null);
   // La paleta de comandos también las abre («Vistas guardadas»), desde cualquier pantalla.
@@ -64,7 +64,7 @@ function Vistas({ mesa }: { mesa: Mesa }) {
       {/* Sueltas y con «+», no en un grupo cerrado: se suman entre ellas y a los demás filtros. */}
       <div role="group" aria-label="Vistas" className="flex flex-none gap-1.5">
         {vistas.map(({ vista, n }) => {
-          const { puesta, deja } = vistaSobre(vista, estado.filtros);
+          const { puesta } = vistaSobre(vista, estado.filtros);
           const Icono = puesta ? Check : Plus;
           return (
             <Button
@@ -73,7 +73,7 @@ function Vistas({ mesa }: { mesa: Mesa }) {
               size="sm"
               className="max-md:h-11 md:h-8"
               aria-pressed={puesta}
-              onClick={() => filtrar(deja)}
+              onClick={() => cambiar(alPulsarVista(vista, estado))}
             >
               <Icono aria-hidden="true" />
               {vista.nombre}

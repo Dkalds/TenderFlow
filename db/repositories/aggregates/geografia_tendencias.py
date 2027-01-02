@@ -13,9 +13,11 @@ from db.repositories.aggregates.filtros import (
 from db.repositories.base import rows_to_dicts, typed_rows
 from db.sql_fragments import (
     ORIGEN_DE_FUENTE_SQL,
+    cierre_sql,
     iso_guard,
     universo_producto_sql,
 )
+from shared.estados import abierta_sql
 
 
 class CcaaImporteFila(TypedDict):
@@ -327,31 +329,41 @@ class GeografiaTendenciasMixin:
         Todas las cotas superiores son exclusivas (ver la nota de la sección).
         El recuento no lleva techo porque ``en_plazo`` los cuenta todos; con el
         plazo por vencer hay cientos de filas, no la tabla.
+
+        Las dos ``abiertas`` cuentan como ``/detalle``, que enseña también los SDA vivos.
         """
-        where, params = _build_where(filters, presentacion=True)
-        guard = iso_guard("fecha_limite")
+        where, params = _build_where(filters, presentacion=True, en_plazo=hoy_iso)
+        cierra = f"{iso_guard('fecha_limite')} AND fecha_limite >= %s"
+        if filters.solo_abiertas:
+            cierra += f" AND {abierta_sql()}"
         sql = (
             "SELECT "
-            "  COUNT(*) FILTER (WHERE fecha_limite < %s) AS hoy, "
-            "  COUNT(*) FILTER (WHERE fecha_limite < %s) AS proximos_7d, "
-            "  COUNT(*) FILTER (WHERE fecha_limite < %s) AS resto_mes, "
-            "  COUNT(*) FILTER (WHERE fecha_limite >= %s) AS tras_ventana, "
-            "  COUNT(*) AS en_plazo "
+            f"  COUNT(*) FILTER (WHERE {cierra} AND fecha_limite < %s) AS hoy, "
+            f"  COUNT(*) FILTER (WHERE {cierra} AND fecha_limite < %s) AS proximos_7d, "
+            f"  COUNT(*) FILTER (WHERE {cierra} AND fecha_limite < %s) AS resto_mes, "
+            f"  COUNT(*) FILTER (WHERE {cierra} AND fecha_limite >= %s) AS tras_ventana, "
+            f"  COUNT(*) FILTER (WHERE {cierra}) AS en_plazo, "
+            f"  COUNT(*) FILTER (WHERE {cierre_sql('licitaciones')} >= %s) "
+            "    AS abiertas_tras_ventana, "
+            "  COUNT(*) AS abiertas "
             "FROM licitaciones "
-            f"WHERE {where} AND {guard} AND {self._VENCIMIENTOS_UNIVERSO} "
-            "  AND fecha_limite >= %s"
+            f"WHERE {where} AND {self._VENCIMIENTOS_UNIVERSO}"
         )
         run_params = [
-            manana_iso,
-            fin_7d_exclusivo_iso,
-            fin_mes_exclusivo_iso,
-            tras_ventana_iso,
-            *params,
+            *(hoy_iso, manana_iso),
+            *(hoy_iso, fin_7d_exclusivo_iso),
+            *(hoy_iso, fin_mes_exclusivo_iso),
+            *(hoy_iso, tras_ventana_iso),
             hoy_iso,
+            *(hoy_iso, hoy_iso, tras_ventana_iso),
+            *params,
         ]
         with connect_read() as c:
             row = c.execute(sql, run_params).fetchone()
-        claves = ("hoy", "proximos_7d", "resto_mes", "tras_ventana", "en_plazo")
+        claves = (
+            *("hoy", "proximos_7d", "resto_mes", "tras_ventana", "en_plazo"),
+            *("abiertas_tras_ventana", "abiertas"),
+        )
         return (
             dict.fromkeys(claves, 0)
             if row is None
