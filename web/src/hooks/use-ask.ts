@@ -113,7 +113,7 @@ export interface UseChatResult {
   resumir: (opts: ResumirOptions) => Promise<void>;
   /** «Regenerar»: rehace el resumen del turno `indice`, con su expediente. Estable. */
   regenerarResumen: (indice: number, opts?: { model?: string }) => Promise<void>;
-  /** Repite lo último que se pidió, igual, en el sitio del turno que falló. Estable. */
+  /** Repite lo que falló, igual y en su sitio; sin fallo, la última pregunta. Cambia con `error`. */
   reintentar: () => Promise<void>;
   stop: () => void;
   reset: () => void;

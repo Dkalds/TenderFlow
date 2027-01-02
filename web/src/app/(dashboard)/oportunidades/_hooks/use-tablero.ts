@@ -48,13 +48,12 @@ export function useTablero() {
   // El aviso de error es el global de mutaciones con este `meta` (D6): un 409
   // aquí es que otra persona movió la tarjeta mientras se arrastraba.
   const mover = useMoverPursuit({
-    errorTitle: "No se pudo mover la oportunidad",
     errorDescription: (error) =>
       error instanceof ApiError && error.status === 409
         ? "Alguien del equipo la movió mientras la arrastrabas. El tablero se ha recargado con su cambio."
         : undefined,
   });
-  const [overrides, setOverrides] = React.useState<Record<number, PursuitStatus>>({});
+  const [overrides, setOverrides] = React.useState<Record<number, PursuitStatus | undefined>>({});
   const [arrastrandoId, setArrastrandoId] = React.useState<number | null>(null);
   const [columnaActiva, setColumnaActiva] = React.useState<FaseKey | null>(null);
   const [cierre, setCierre] = React.useState<Pursuit | null>(null);
@@ -63,31 +62,38 @@ export function useTablero() {
   /** La tarjeta que lleva el anillo: la que se acaba de mover o se señaló en el río. */
   const [elegidaId, setElegidaId] = React.useState<number | null>(null);
 
+  /** El estado que hay que pintar ahora mismo para una tarjeta. */
+  const estadoDe = React.useCallback(
+    (pursuit: Pursuit): PursuitStatus => overrides[pursuit.id] ?? pursuit.status,
+    [overrides],
+  );
+
   // Sin `useCallback`: `mover` es otro en cada render, así que no memorizaría nada.
-  const quitarOverride = (id: number) =>
-    setOverrides((previo) => {
-      const resto = { ...previo };
-      delete resto[id];
-      return resto;
-    });
+  /** La pinta en esa fase; sin fase, vuelve a la que diga el servidor. */
+  const pintar = (id: number, status?: PursuitStatus) => setOverrides((previo) => ({ ...previo, [id]: status }));
 
   const aplicar = async (pursuit: Pursuit, cambios: UpdatePursuitInput & { status: PursuitStatus }) => {
-    setOverrides((previo) => ({ ...previo, [pursuit.id]: cambios.status }));
+    pintar(pursuit.id, cambios.status);
     setElegidaId(pursuit.id);
     try {
       await mover.mutateAsync({ id: pursuit.id, ...cambios });
-      quitarOverride(pursuit.id);
       toast.success(`«${tituloDe(pursuit)}» pasa a ${nombreFase(faseDe(cambios.status))}`);
     } catch {
-      quitarOverride(pursuit.id);
+      // El aviso es el global de mutaciones.
+    } finally {
+      pintar(pursuit.id);
     }
   };
 
-  const moverA = (pursuit: Pursuit, destino: FaseKey) => {
+  const terminarArrastre = () => {
     setArrastrandoId(null);
     setColumnaActiva(null);
+  };
+
+  const moverA = (pursuit: Pursuit, destino: FaseKey) => {
+    terminarArrastre();
     // Con el movimiento aceptado y la lista sin releer, cuenta donde se ve.
-    if (faseDe(overrides[pursuit.id] ?? pursuit.status) === destino) return;
+    if (faseDe(estadoDe(pursuit)) === destino) return;
     const bloqueo = bloqueoDeFase(pursuit, destino);
     if (bloqueo) {
       toast.warning(`«${tituloDe(pursuit)}» no puede pasar a ${nombreFase(destino)}`, {
@@ -125,9 +131,7 @@ export function useTablero() {
       setElegidaId(pursuit.id);
       seguirConElFoco(pursuit.id);
       toast.success(
-        tomada.decision === "go"
-          ? `«${tituloDe(pursuit)}» pasa a ${nombreFase("preparing")}`
-          : `«${tituloDe(pursuit)}» queda retirada`,
+        `«${tituloDe(pursuit)}» ${tomada.decision === "go" ? `pasa a ${nombreFase("preparing")}` : "queda retirada"}`,
       );
     } catch {
       // El aviso es el global de mutaciones; la capa sigue abierta con lo escrito.
@@ -141,12 +145,6 @@ export function useTablero() {
     if (cierre) void aplicar(cierre, cambios);
   };
 
-  /** El estado que hay que pintar ahora mismo para una tarjeta. */
-  const estadoDe = React.useCallback(
-    (pursuit: Pursuit): PursuitStatus => overrides[pursuit.id] ?? pursuit.status,
-    [overrides],
-  );
-
   return {
     editable,
     estadoDe,
@@ -154,10 +152,7 @@ export function useTablero() {
     columnaActiva,
     cierre,
     empezarArrastre: (pursuit: Pursuit) => setArrastrandoId(pursuit.id),
-    terminarArrastre: () => {
-      setArrastrandoId(null);
-      setColumnaActiva(null);
-    },
+    terminarArrastre,
     sobrevolar: setColumnaActiva,
     salirDe: (key: FaseKey) => setColumnaActiva((actual) => (actual === key ? null : actual)),
     moverA,
@@ -169,7 +164,7 @@ export function useTablero() {
     confirmarCierre,
     presentando,
     terminarPresentada: () => setPresentando(null),
-    pintarPresentada: (id: number) => setOverrides((previo) => ({ ...previo, [id]: "submitted" })),
-    quitarOverride,
+    pintarPresentada: (id: number) => pintar(id, "submitted"),
+    quitarOverride: (id: number) => pintar(id),
   };
 }

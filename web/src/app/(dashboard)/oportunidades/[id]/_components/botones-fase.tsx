@@ -103,9 +103,12 @@ export function BotonesFase() {
       <Button
         type="button"
         variant={conDudas ? "outline" : "default"}
-        disabled={bloqueo != null || mover.isPending}
+        disabled={bloqueo != null}
+        // `aria-disabled` mientras se mueve: el botón sigue ahí con el paso siguiente, y con `disabled` perdería el foco.
+        aria-disabled={mover.isPending || undefined}
+        className="aria-disabled:opacity-50"
         aria-describedby={bloqueo ? motivoId : undefined}
-        onClick={avanzar}
+        onClick={mover.isPending ? undefined : avanzar}
       >
         {accion.etiqueta}
       </Button>

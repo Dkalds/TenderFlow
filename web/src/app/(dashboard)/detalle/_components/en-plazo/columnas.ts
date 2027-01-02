@@ -28,24 +28,24 @@ export const anchoDe = (columna: Columna, conFicha: boolean): string =>
  * las columnas de entrada: sin ellos, lo que pinta el servidor cambiaría de ancho al hidratar.
  */
 export const ANCHO_MINIMO =
-  "min-w-[var(--minimo,70rem)] max-xl:min-w-[var(--minimo-estrecho,58rem)] max-lg:min-w-[var(--minimo-tableta,41rem)]";
+  "min-w-[var(--minimo,70rem)] max-xl:min-w-[var(--minimo-estrecho,58rem)] max-lg:min-w-[var(--minimo-tableta,38.75rem)]";
 
 /**
  * Las que en una tableta (`max-lg`) no caben: con las cinco de entrada, la que ordena quedaba
- * fuera. Se quedan tantas como con la ficha al lado: la que ordena y, detrás, las de la ficha.
- * Elegidas a mano salen todas.
+ * fuera. Se quedan tantas como con la ficha al lado: las que ordenan, por su prioridad, y detrás
+ * las de la ficha. Elegidas a mano salen todas.
  */
 export function noCaben({ plazo, columnas, orden }: Estado): readonly Columna[] {
   const { columnas: deEntrada, conFicha } = DE_ENTRADA[plazo];
   if (columnas.join() !== deEntrada.join()) return [];
-  const ordenan = columnas.filter((c) => orden.some(({ por }) => por === c));
+  const ordenan = orden.flatMap(({ por }) => columnas.filter((c) => c === por));
   const caben = [...new Set([...ordenan, ...conFicha])].slice(0, conFicha.length);
   return columnas.filter((c) => !caben.includes(c));
 }
 
 /**
  * Cuánto mide como poco la tabla con estas columnas: lo que suman, las casillas y unos 220 px
- * de título (170 en una tableta, y sin las que no caben).
+ * de título (unos 155 en una tableta, y sin las que no caben).
  */
 export function minimosDe(columnas: readonly Columna[], fuera: readonly Columna[]): Readonly<Record<string, string>> {
   const suma = (de: readonly Columna[], cual: 0 | -1, base: number) => {
@@ -59,7 +59,7 @@ export function minimosDe(columnas: readonly Columna[], fuera: readonly Columna[
     "--minimo-tableta": suma(
       columnas.filter((c) => !fuera.includes(c)),
       -1,
-      64,
+      61,
     ),
   };
 }

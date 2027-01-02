@@ -658,6 +658,11 @@ describe("EnPlazoView: ordenar, agrupar y columnas", () => {
     ["las de entrada que no caben no salen, y el menú lo dice", "", ["Tecnología", "Comunidad"]],
     ["la que ordena se queda y suelta otra", "?orden=ccaa", ["Tecnología", "Score"]],
     ["con todas no hay más columnas que en plazo", "?plazo=todas", ["Tecnología", "Estado"]],
+    [
+      "si no caben todas las que ordenan, se queda la primera",
+      "?plazo=cerradas&orden=adjudicado.desc,cierre.desc,importe.desc",
+      ["Tecnología", "Importe", "Adjudicatario"],
+    ],
     ["elegidas a mano salen todas", "?cols=score,ccaa,importe,cierre,tecnologia", []],
   ])("en una tableta, %s", async (_caso, url, fuera) => {
     pintar(url);

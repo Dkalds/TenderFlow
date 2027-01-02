@@ -379,6 +379,22 @@ describe("TableroView · mover", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Ver cerradas" })).toHaveFocus());
   });
 
+  it.each([
+    ["en escritorio", 1440, () => screen.getByRole("region", { name: "Identificada" })],
+    ["en estrecho", 1024, () => screen.getByRole("button", { name: /^9 Identificada/ })],
+  ])("%s, con una sola fase a la vista, el foco se queda en ella", async (_caso, ancho, destino) => {
+    conPantalla(ancho);
+    const items = [fila(1, "Abierta"), fila(2, "Otra")];
+    servir(items, 2, () => (items[0] = { ...items[0], status: "qualifying", version: 5 }));
+    montar();
+    if (ancho === 1440) fireEvent.click(await screen.findByRole("button", { name: /^9 Identificada/ }));
+    const avanzar = await screen.findByRole("button", { name: "Pasar a En cualificación: Abierta" });
+    avanzar.focus();
+    fireEvent.click(avanzar);
+    await waitFor(() => expect(destino()).toHaveFocus());
+    expect(screen.queryByText("Abierta")).not.toBeInTheDocument();
+  });
+
   it("si otra persona la movió antes, la tarjeta vuelve a su fase y se dice por qué", async () => {
     let contestar: (respuesta: Response) => void = () => {};
     servir([fila(1, "Abierta")], 1, () => new Promise((resolve) => (contestar = resolve)));

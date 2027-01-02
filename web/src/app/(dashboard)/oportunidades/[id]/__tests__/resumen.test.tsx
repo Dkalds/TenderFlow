@@ -163,6 +163,26 @@ describe("lo que mueve la oportunidad", TEST_LENTO, () => {
     expect(escrituras(fetchMock)).toContainEqual(["PATCH", PATCH, { status: "qualifying", expected_version: 4 }]);
   });
 
+  it("mientras avanza, el botón no se repite ni suelta el foco, y sigue con el paso siguiente", async () => {
+    let contestar: (pursuit: Pursuit) => void = () => {};
+    const { fetchMock, servidor } = montarFicha({
+      api: { [`PATCH ${FICHA}`]: () => new Promise<Pursuit>((resolve) => (contestar = resolve)) },
+    });
+    const boton = await screen.findByRole("button", { name: "Empezar a cualificar" }, DESCARGA);
+    boton.focus();
+    fireEvent.click(boton);
+    // `aria-disabled` y no `disabled`: con él un navegador suelta el foco, y este DOM no lo enseña.
+    await waitFor(() => expect(boton).toHaveAttribute("aria-disabled", "true"));
+    expect(boton).toBeEnabled();
+    fireEvent.click(boton);
+    expect(escrituras(fetchMock).filter(([metodo]) => metodo === "PATCH")).toHaveLength(1);
+
+    servidor.pursuit = { ...servidor.pursuit, status: "qualifying", version: 5 };
+    contestar(servidor.pursuit);
+    await waitFor(() => expect(boton).not.toHaveAttribute("aria-disabled"));
+    expect(screen.getByRole("button", { name: "Llevar a decisión" })).toHaveFocus();
+  });
+
   it("llevada a decisión, el botón pulsado ya no está y el foco sigue en las acciones", async () => {
     montarFicha({ pursuit: { status: "qualifying" } });
     await pulsar("Llevar a decisión");

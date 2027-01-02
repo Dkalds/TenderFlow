@@ -610,8 +610,11 @@ test.describe("Tableta vertical (768×1024)", () => {
       await page.goto(`/detalle?plazo=${plazo}`);
       const columna = page.getByRole("columnheader", { name: new RegExp(ordena) });
       await expect(columna).toBeVisible({ timeout: 20_000 });
-      const derecha = await page.getByRole("table").evaluate((el) => el.getBoundingClientRect().right);
-      expect(derecha).toBeLessThanOrEqual(768);
+      // Lo que pide la tabla y no lo que mide: 10 px menos, los de la barra de desplazamiento de un escritorio.
+      const sobra = await page
+        .getByRole("table")
+        .evaluate((el) => parseFloat(getComputedStyle(el).minWidth) - (el.parentElement!.clientWidth - 10));
+      expect(sobra).toBeLessThanOrEqual(0);
     });
   }
 });
