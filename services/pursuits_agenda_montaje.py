@@ -38,6 +38,7 @@ from services.pursuits_agenda import (
     _pursuit_item,
     _urgencia,
 )
+from services.relicitacion import tabla_vigente
 from services.watchlist_rules import (
     WatchlistRule,
     clave_predicado_regla,
@@ -70,8 +71,8 @@ def get_agenda(
       nada más. Antes ``due_date`` era el mínimo entre ese plazo y
       ``next_action_due``, y quien miraba la fila no sabía si lo que vencía
       era la licitación o su propia acción; ahora la acción tiene su fila. Si
-      se abrió con el contrato ya adjudicado, su fecha es el inicio de la
-      ventana de relicitación de ese contrato (``relicitacion``).
+      se abrió con el contrato ya adjudicado, su fecha es cuándo prepararse
+      para el concurso siguiente de ese contrato (``relicitacion``).
     - ``hito``: cada plazo que el pliego fija además del de presentación
       (``hito_pliego``): fin de consultas, visita, garantía definitiva… Su
       fecha es la escrita o la calculada, y ``hito.origen_fecha`` dice cuál;
@@ -80,10 +81,11 @@ def get_agenda(
       (``accion``). Un pursuit con ``next_action`` manual y sin tareas emite
       también una, con ``tarea_id`` NULL: es la próxima acción que se edita
       con ``PATCH /pursuits/{id}``.
-    - ``contrato``: cada contrato de la cartera propia. Su fecha es el inicio
-      de la ventana de relicitación mientras no haya renovación preparada
-      (``relicitacion``: es cuándo hay que moverse) y el fin efectivo si ya la
-      hay o no hay ventana (``fin_contrato``).
+    - ``contrato``: cada contrato vivo de la cartera propia. Mientras no haya
+      renovación preparada, su fecha es cuándo prepararse para el concurso que
+      se espera (``relicitacion``) o el plazo de ese concurso si ya ha salido
+      (``plazo``); si la hay, o no hay estimación, el fin efectivo
+      (``fin_contrato``).
     - ``senal``: matches sin triar de las reglas activas del usuario, con el
       plazo de la licitación. Reutilizan el triaje del Radar: seguir = crear
       pursuit, descartar = ``radar_dismissals``.
@@ -142,7 +144,10 @@ def get_agenda(
                 if regla.active and (reglas_privadas or regla.visibility == "organization")
             ]
 
-        items = [_pursuit_item(row, hoy) for row in pursuit_rows]
+            # La de los contratos ya viene puesta de la cartera.
+            tabla = tabla_vigente() if any(row.get("anticipada") for row in pursuit_rows) else None
+
+        items = [_pursuit_item(row, hoy, tabla) for row in pursuit_rows]
         items.extend(agenda_hitos(hitos, hoy))
         items.extend(_agenda_tareas(pursuit_rows, tarea_rows, hoy))
         items.extend(_agenda_contratos(cartera, hoy, tecnologias=tecnologias, ccaas=ccaas))

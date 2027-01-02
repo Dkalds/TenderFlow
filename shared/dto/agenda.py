@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from shared.dto.pursuits import PursuitDecision, PursuitStatus
+from shared.dto.relicitacion import EstimacionRelicitacion
 from shared.tender_facts import EvidenceRef
 
 # ── Agenda de Mi Pipeline ───────────────────────────────────────────────────
@@ -23,11 +24,12 @@ from shared.tender_facts import EvidenceRef
 
 AgendaItemKind = Literal["pursuit", "hito", "tarea", "contrato", "senal", "renovacion"]
 #: Qué clase de fecha es ``due_date``: ``plazo`` (presentación de la licitación,
-#: en pursuits y señales), ``hito_pliego`` (otro plazo que fija el pliego),
-#: ``accion`` (vencimiento de una tarea), ``fin_contrato`` (fin efectivo de un
-#: contrato, propio o del mercado) o ``relicitacion`` (inicio de la ventana en
-#: la que se espera la relicitación: de un contrato propio sin renovación
-#: preparada, o del contrato que anticipa un pursuit).
+#: en pursuits y señales, y la del concurso nuevo de un contrato propio cuando
+#: ya ha salido), ``hito_pliego`` (otro plazo que fija el pliego), ``accion``
+#: (vencimiento de una tarea), ``fin_contrato`` (fin efectivo de un contrato,
+#: propio o del mercado) o ``relicitacion`` (cuándo prepararse para el concurso
+#: que se espera, tres meses antes de ``relicitacion_desde``: de un contrato
+#: propio sin renovación preparada, o del contrato que anticipa un pursuit).
 AgendaDueKind = Literal["plazo", "hito_pliego", "accion", "fin_contrato", "relicitacion"]
 #: Qué pide un hito del pliego (``services/plazos_pliego.py`` lo clasifica).
 TipoHitoPliego = Literal[
@@ -93,7 +95,7 @@ class AgendaHito(BaseModel):
     expediente_pliego: str
 
 
-class PipelineAgendaItem(BaseModel):
+class PipelineAgendaItem(EstimacionRelicitacion):
     """Una fila de la agenda, ya clasificada por urgencia.
 
     Los campos específicos de cada ``kind`` son NULL en los demás:
@@ -106,10 +108,11 @@ class PipelineAgendaItem(BaseModel):
       ``expediente_cerrado`` y, si ya hay adjudicación publicada, sus
       adjudicatarios en ``adjudicatario``. Si se abrió con el contrato ya
       adjudicado es una **renovación anticipada**: ``due_kind`` es
-      ``relicitacion``, ``due_date`` el inicio de esa ventana (NULL si no
-      consta cuándo acaba el contrato o si ya acabó) y ``adjudicatario`` quien
-      lo tiene, y lleva ``fecha_fin_efectiva``, ``fecha_fin_origen`` y la
-      ventana. Con la ventana ya abierta va en ``mes``, nunca en ``vencida``.
+      ``relicitacion``, ``due_date`` cuándo prepararse para el concurso nuevo
+      —o su plazo de presentación, si ya ha salido— y NULL si no se estima o
+      ya no se espera, y ``adjudicatario`` quien tiene el contrato. Lleva
+      ``fecha_fin_efectiva``, ``fecha_fin_origen`` y la estimación. Pasada la
+      fecha de prepararse va en ``mes``, nunca en ``vencida``.
     - ``hito``: los campos del pursuit al que pertenece, más ``hito``. Sin
       fecha, su ``banda`` es la de la oportunidad: se lee debajo de ella.
     - ``tarea``: los mismos campos del pursuit al que pertenece, más
@@ -117,9 +120,9 @@ class PipelineAgendaItem(BaseModel):
       ``next_action`` manual de un pursuit sin tareas abiertas (se edita con
       ``PATCH /pursuits/{id}``, no con las rutas de tareas).
     - ``contrato``: ``cartera_id``, ``fecha_fin_efectiva``, ``fecha_fin_origen``,
-      ``relicitacion_desde``/``relicitacion_hasta``, ``renovacion_pursuit_id``
-      y ``prorrogas_aplicadas``; ``pursuit_id`` es la oportunidad ganada de
-      origen.
+      la estimación (``relicitacion_*``), ``renovacion_pursuit_id`` y
+      ``prorrogas_aplicadas``; ``pursuit_id`` es la oportunidad ganada de
+      origen. Con ``due_kind="relicitacion"``, la banda como en la anticipada.
     - ``senal``: ``rule_id``/``rule_nombre``.
     - ``renovacion`` (mercado, solo con ``incluir_mercado``): ``adjudicatario``,
       ``riesgo_cambio`` y ``fecha_fin_origen``.
@@ -169,10 +172,8 @@ class PipelineAgendaItem(BaseModel):
     tarea_texto: str | None = None
     #: Solo en ``contrato`` (la fila de ``contratos_cartera`` que lo origina).
     cartera_id: int | None = None
-    #: Las tres siguientes, en ``contrato`` y en el ``pursuit`` que anticipa uno.
+    #: En ``contrato`` y en el ``pursuit`` que anticipa uno, como la estimación.
     fecha_fin_efectiva: date | None = None
-    relicitacion_desde: date | None = None
-    relicitacion_hasta: date | None = None
     renovacion_pursuit_id: int | None = None
     prorrogas_aplicadas: int | None = None
     #: Hora peninsular (``HH:MM``) del plazo de presentación, cuando la fuente
@@ -207,8 +208,8 @@ class PipelineAgendaKpis(BaseModel):
 
     ``vence_semana`` mide **plazos de presentación** (pursuits, vencidos
     incluidos); ``acciones_hoy`` mide tareas; ``relicitaciones_abiertas``,
-    contratos propios cuya ventana de relicitación ya empezó sin renovación
-    preparada. Tres relojes distintos, tres contadores: sumarlos daría un
+    contratos propios a los que ya toca preparar la relicitación y no tienen
+    renovación preparada. Tres relojes distintos, tres contadores: sumarlos daría un
     número que no dice a quién le toca hacer qué.
 
     La consola dejó de leer ``vence_semana``, ``go_no_go_pendientes`` y
@@ -225,7 +226,7 @@ class PipelineAgendaKpis(BaseModel):
     senales_nuevas: int = Field(ge=0)
     #: Tareas que vencen hoy o ya vencieron.
     acciones_hoy: int = Field(default=0, ge=0)
-    #: Contratos con ``due_kind="relicitacion"`` cuya ventana ya está abierta.
+    #: Contratos con ``due_kind="relicitacion"`` cuya ``due_date`` ya ha llegado.
     relicitaciones_abiertas: int = Field(default=0, ge=0)
 
 

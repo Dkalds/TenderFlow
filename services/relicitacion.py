@@ -21,7 +21,6 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from itertools import groupby
 from statistics import fmean, median, quantiles
-from typing import Literal, TypedDict
 
 from pydantic import BaseModel, TypeAdapter
 
@@ -37,14 +36,11 @@ from services.ml.titulos import Titulos
 from services.precalculo import Precalculo
 from shared.cpv import cpv4
 from shared.dates import a_fecha, es_fecha_plausible, hoy_peninsular
+from shared.dto import EstimacionRelicitacion, GrupoProrroga
 from shared.duracion import DIAS_POR_MES
 from shared.sistema_contratacion import BASADOS, MARCOS
 
 log = get_logger(__name__)
-
-#: Cuánto puede alargarse aún el contrato, en veces su duración. ``sin_dato``: la fuente no
-#: publica la base o el valor estimado, como toda la PSCP catalana.
-GrupoProrroga = Literal["ninguna", "parcial", "una", "varias", "sin_dato"]
 
 #: Casos por debajo de los que un margen sería la anécdota de unos pocos contratos.
 MINIMO_CASOS = 30
@@ -110,18 +106,6 @@ class TablaRelicitacion(BaseModel):
     error_regla_meses: float | None
 
 
-class Relicitacion(TypedDict):
-    """Lo que se enseña de un contrato. Todo ``None``: sin estimar."""
-
-    relicitacion_desde: str | None
-    relicitacion_central: str | None
-    relicitacion_hasta: str | None
-    relicitacion_n: int | None
-    relicitacion_grupo: GrupoProrroga | None
-    relicitacion_licitacion_id: str | None
-    relicitacion_limite: str | None
-
-
 def grupo_de(datos: DatosProrroga, fin: date, origen: str | None = None) -> GrupoProrroga | None:
     """El grupo de un contrato que acaba en ``fin``, o ``None`` si no se estima.
 
@@ -182,45 +166,49 @@ def estimar(
     datos: DatosProrroga,
     fin: object,
     origen: str | None = None,
-) -> Relicitacion:
+) -> EstimacionRelicitacion:
     """Cuándo se espera el concurso siguiente, o cuál es si ya ha salido."""
-    sin_estimar = Relicitacion(
-        relicitacion_desde=None,
-        relicitacion_central=None,
-        relicitacion_hasta=None,
-        relicitacion_n=None,
-        relicitacion_grupo=None,
-        relicitacion_licitacion_id=None,
-        relicitacion_limite=None,
-    )
     acaba = a_fecha(fin)
     if tabla is None or acaba is None:
-        return sin_estimar
+        return EstimacionRelicitacion()
     if (publicado := tabla.publicados.get(datos["licitacion_id"])) is not None:
-        limite = publicado.limite
-        return {
-            **sin_estimar,
-            "relicitacion_licitacion_id": publicado.licitacion_id,
-            "relicitacion_limite": limite.isoformat() if limite is not None else None,
-        }
+        return EstimacionRelicitacion(
+            relicitacion_licitacion_id=publicado.licitacion_id,
+            relicitacion_limite=publicado.limite,
+        )
     grupo = grupo_de(datos, acaba, origen)
     margen = _margen_de(tabla.margenes, datos["cpv"], grupo) if grupo is not None else None
     fechas = _fechas(acaba, margen) if margen is not None else None
     if margen is None or fechas is None:
-        return sin_estimar
+        return EstimacionRelicitacion()
     desde, central, hasta = fechas
-    return {
-        **sin_estimar,
-        "relicitacion_desde": desde.isoformat(),
-        "relicitacion_central": central.isoformat(),
-        "relicitacion_hasta": hasta.isoformat(),
-        "relicitacion_n": margen.n,
-        "relicitacion_grupo": grupo,
-    }
+    return EstimacionRelicitacion(
+        relicitacion_desde=desde,
+        relicitacion_central=central,
+        relicitacion_hasta=hasta,
+        relicitacion_n=margen.n,
+        relicitacion_grupo=grupo,
+    )
 
 
-def preparar_desde(desde: date) -> date:
-    """El día en que la Agenda pide preparar un concurso que se espera desde ``desde``."""
+def esta_vivo(fin: date | None, estimado: EstimacionRelicitacion, hoy: date) -> bool:
+    """Si el contrato sigue contando: no consta que acabara o su concurso está por decidir.
+
+    Pasada la fecha de fin sigue vivo mientras su margen esté abierto, porque puede estar
+    prorrogado sin que se haya publicado, o mientras se pueda presentar al concurso nuevo.
+    """
+    fechas = (fin, estimado.relicitacion_hasta, estimado.relicitacion_limite)
+    return fin is None or any(fecha is not None and fecha >= hoy for fecha in fechas)
+
+
+def cuando_prepararse(estimado: EstimacionRelicitacion, hoy: date) -> date | None:
+    """El día que toca moverse: el plazo del concurso si ya ha salido o, si no,
+    :data:`_MESES_DE_PREPARACION` meses antes de que empiece el margen."""
+    limite, desde = estimado.relicitacion_limite, estimado.relicitacion_desde
+    if limite is not None and limite >= hoy:
+        return limite
+    if desde is None:
+        return None
     return desde - timedelta(days=round(_MESES_DE_PREPARACION * DIAS_POR_MES))
 
 

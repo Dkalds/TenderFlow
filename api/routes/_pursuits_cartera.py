@@ -43,7 +43,7 @@ async def get_cartera(
     organization_id: int | None = Query(default=None, ge=1),
     ctx: Principal = Depends(require_any_auth),
 ) -> list[ContratoCartera]:
-    """La cartera, con la ventana de relicitación de cada contrato.
+    """La cartera, con cuándo se espera el concurso siguiente de cada contrato.
 
     Se declara siempre de dónde sale la fecha de fin (`fecha_fin_origen`): una
     publicada por la fuente y una derivada de la duración no valen lo mismo en
@@ -237,8 +237,8 @@ async def patch_cartera_fecha_fin(
 ) -> ContratoCartera:
     """Fija la fecha de fin que la fuente no publicó, con origen `manual`.
 
-    Devuelve el contrato como queda, con su ventana de relicitación ya
-    calculada sobre la fecha nueva. La resincronización diaria no pisa una
+    Devuelve el contrato como queda, con su concurso siguiente ya estimado
+    sobre la fecha nueva. La resincronización diaria no pisa una
     fecha puesta por aquí: quien la corrige a mano sabe algo que la fuente no
     dijo.
     """

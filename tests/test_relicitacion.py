@@ -11,13 +11,15 @@ from db.repositories.relicitacion import DatosProrroga, ExpedienteRow
 from services import relicitacion
 from services.relicitacion import (
     ConcursoPublicado,
-    Margen,
     TablaRelicitacion,
     calcular_tabla,
+    cuando_prepararse,
+    esta_vivo,
     estimar,
     grupo_de,
-    preparar_desde,
 )
+from shared.dto import EstimacionRelicitacion
+from tests.relicitacion_comun import tabla_de_ejemplo as _tabla
 
 INICIO = date(2025, 1, 1)
 FIN = date(2027, 1, 1)
@@ -101,52 +103,30 @@ def test_lo_que_no_se_estima(campos: dict[str, Any]) -> None:
 # ── Estimar ────────────────────────────────────────────────────────────────
 
 
-def _tabla(**campos: Any) -> TablaRelicitacion:
-    return TablaRelicitacion(
-        **{
-            "margenes": {
-                "": {
-                    "una": Margen(n=91, p25=5.0, p50=10.6, p75=14.1),
-                    "varias": Margen(n=63, p25=0.0, p50=13.5, p75=24.8),
-                },
-                "48": {"una": Margen(n=40, p25=1.0, p50=2.0, p75=3.0), "varias": None},
-            },
-            "publicados": {},
-            "casos": 154,
-            "error_tabla_meses": 7.7,
-            "error_regla_meses": 12.2,
-            **campos,
-        }
+def test_la_estimacion_es_un_margen_con_su_muestra() -> None:
+    assert estimar(_tabla(), _datos(), FIN) == EstimacionRelicitacion(
+        relicitacion_desde=date(2027, 6, 2),
+        relicitacion_central=date(2027, 11, 20),
+        relicitacion_hasta=date(2028, 3, 5),
+        relicitacion_n=91,
+        relicitacion_grupo="una",
     )
 
 
-def test_la_estimacion_es_un_margen_con_su_muestra() -> None:
-    assert estimar(_tabla(), _datos(), FIN) == {
-        "relicitacion_desde": "2027-06-02",
-        "relicitacion_central": "2027-11-20",
-        "relicitacion_hasta": "2028-03-05",
-        "relicitacion_n": 91,
-        "relicitacion_grupo": "una",
-        "relicitacion_licitacion_id": None,
-        "relicitacion_limite": None,
-    }
-
-
 def test_la_familia_con_muestra_propia_manda_y_la_de_otro_patron_no_se_estima() -> None:
-    assert estimar(_tabla(), _datos(cpv="48000000"), FIN)["relicitacion_n"] == 40
+    assert estimar(_tabla(), _datos(cpv="48000000"), FIN).relicitacion_n == 40
     varias = _datos(cpv="48000000", valor_estimado=300_000.0)
-    assert estimar(_tabla(), varias, FIN)["relicitacion_desde"] is None
-    assert estimar(_tabla(), _datos(valor_estimado=300_000.0), FIN)["relicitacion_n"] == 63
+    assert estimar(_tabla(), varias, FIN) == EstimacionRelicitacion()
+    assert estimar(_tabla(), _datos(valor_estimado=300_000.0), FIN).relicitacion_n == 63
 
 
 def test_lo_ya_publicado_gana_a_la_estimacion() -> None:
     tabla = _tabla(
         publicados={"L-1": ConcursoPublicado(licitacion_id="L-2", limite=date(2027, 2, 1))}
     )
-    estimado = estimar(tabla, _datos(), FIN)
-    assert estimado["relicitacion_licitacion_id"] == "L-2"
-    assert estimado["relicitacion_limite"] == "2027-02-01"
-    assert (estimado["relicitacion_desde"], estimado["relicitacion_n"]) == (None, None)
+    assert estimar(tabla, _datos(), FIN) == EstimacionRelicitacion(
+        relicitacion_licitacion_id="L-2", relicitacion_limite=date(2027, 2, 1)
+    )
 
 
 @pytest.mark.parametrize(
@@ -160,11 +140,41 @@ def test_lo_ya_publicado_gana_a_la_estimacion() -> None:
     ],
 )
 def test_sin_estimar(tabla: TablaRelicitacion | None, campos: dict[str, Any], fin: date) -> None:
-    assert set(estimar(tabla, _datos(**campos), fin).values()) == {None}
+    assert estimar(tabla, _datos(**campos), fin) == EstimacionRelicitacion()
 
 
-def test_se_prepara_tres_meses_antes_de_que_empiece_el_margen() -> None:
-    assert preparar_desde(date(2027, 6, 2)) == date(2027, 3, 3)
+AYER, MANANA = HOY - timedelta(days=1), HOY + timedelta(days=1)
+
+
+@pytest.mark.parametrize(
+    ("fin", "estimado", "vivo"),
+    [
+        pytest.param(None, {}, True, id="no_consta_el_fin"),
+        pytest.param(HOY, {}, True, id="acaba_hoy"),
+        pytest.param(AYER, {}, False, id="acabado"),
+        pytest.param(AYER, {"relicitacion_hasta": HOY}, True, id="margen_abierto"),
+        pytest.param(AYER, {"relicitacion_hasta": AYER}, False, id="margen_cerrado"),
+        pytest.param(AYER, {"relicitacion_limite": HOY}, True, id="concurso_en_plazo"),
+        pytest.param(AYER, {"relicitacion_limite": AYER}, False, id="concurso_cerrado"),
+    ],
+)
+def test_hasta_cuando_esta_vivo_un_contrato(
+    fin: date | None, estimado: dict[str, Any], vivo: bool
+) -> None:
+    assert esta_vivo(fin, EstimacionRelicitacion(**estimado), HOY) is vivo
+
+
+@pytest.mark.parametrize(
+    ("estimado", "dia"),
+    [
+        pytest.param({}, None, id="sin_estimar"),
+        pytest.param({"relicitacion_desde": date(2027, 6, 2)}, date(2027, 3, 3), id="tres_meses"),
+        pytest.param({"relicitacion_limite": MANANA}, MANANA, id="ya_ha_salido"),
+        pytest.param({"relicitacion_limite": AYER}, None, id="plazo_pasado"),
+    ],
+)
+def test_cuando_hay_que_prepararse(estimado: dict[str, Any], dia: date | None) -> None:
+    assert cuando_prepararse(EstimacionRelicitacion(**estimado), HOY) == dia
 
 
 # ── La tabla ───────────────────────────────────────────────────────────────
@@ -227,7 +237,7 @@ def test_la_tabla_aprende_lo_que_tardo_el_concurso_siguiente(calcular: Any) -> N
 def test_con_menos_de_treinta_casos_no_hay_margen(calcular: Any) -> None:
     tabla = calcular(_muchas(29))
     assert tabla.casos == 29
-    assert estimar(tabla, _datos(), FIN)["relicitacion_desde"] is None
+    assert estimar(tabla, _datos(), FIN) == EstimacionRelicitacion()
 
 
 def test_si_la_regla_de_seis_a_tres_meses_acierta_mas_la_tabla_no_se_publica(
@@ -246,8 +256,8 @@ def test_una_familia_con_pocos_casos_usa_la_general_si_no_la_desmiente(calcular:
     igual = [fila for organo in range(100, 112) for fila in _pareja(organo, 10, cpv="48000000")]
     distinta = [fila for organo in range(200, 212) for fila in _pareja(organo, 30, cpv="90000000")]
     tabla = calcular([*_muchas(60), *igual, *distinta])
-    assert estimar(tabla, _datos(cpv="48000000"), FIN)["relicitacion_n"] == 84
-    assert estimar(tabla, _datos(cpv="90000000"), FIN)["relicitacion_n"] is None
+    assert estimar(tabla, _datos(cpv="48000000"), FIN).relicitacion_n == 84
+    assert estimar(tabla, _datos(cpv="90000000"), FIN).relicitacion_n is None
 
 
 @pytest.mark.parametrize(

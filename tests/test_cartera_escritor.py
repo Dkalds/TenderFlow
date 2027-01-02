@@ -33,6 +33,7 @@ from services.cartera import (
     ventana_cruzada,
 )
 from tests.dobles_tenencia import alcance_doble
+from tests.relicitacion_comun import tabla_de_ejemplo
 
 _HOY = date(2026, 9, 19)
 
@@ -471,12 +472,21 @@ def test_la_nota_fallida_no_deshace_la_renovacion(repo: MagicMock, oportunidad: 
 
 
 def test_guarda_la_fecha_de_fin_manual_y_devuelve_el_contrato_con_su_ventana(
-    repo: MagicMock, escrituras: list[bool]
+    repo: MagicMock, escrituras: list[bool], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(cartera, "tabla_vigente", tabla_de_ejemplo)
     repo.get.return_value = _contrato(fecha_fin_efectiva=None, fecha_fin_origen=None)
     repo.fijar_fecha_fin.return_value = True
     repo.list_for_organization.return_value = [
-        _contrato(fecha_fin_efectiva="2027-06-30", fecha_fin_origen="manual")
+        _contrato(
+            fecha_fin_efectiva="2027-06-30",
+            fecha_fin_origen="manual",
+            cpv="72250000",
+            sistema_contratacion=None,
+            duracion_meses=27,
+            importe_base_sin_iva=100_000.0,
+            valor_estimado=200_000.0,
+        )
     ]
 
     contrato = fijar_fecha_fin(5, 11, date(2027, 6, 30))
@@ -485,11 +495,12 @@ def test_guarda_la_fecha_de_fin_manual_y_devuelve_el_contrato_con_su_ventana(
         organization_id=3, cartera_id=11, fecha_fin="2027-06-30"
     )
     assert (contrato.fecha_fin_efectiva, contrato.fecha_fin_origen) == ("2027-06-30", "manual")
-    # La ventana de relicitación sale de la fecha recién puesta.
+    # La relicitación se espera a partir de la fecha recién puesta.
     assert (contrato.relicitacion_desde, contrato.relicitacion_hasta) == (
-        "2026-12-30",
-        "2027-03-30",
+        date(2027, 11, 29),
+        date(2028, 9, 1),
     )
+    assert (contrato.relicitacion_grupo, contrato.relicitacion_n) == ("una", 91)
     assert escrituras == [True]
 
 

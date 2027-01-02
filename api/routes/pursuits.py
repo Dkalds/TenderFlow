@@ -282,8 +282,8 @@ async def get_pursuits_agenda(
 
     Cada fila lleva una sola fecha y dice de qué clase es (`due_kind`): plazo
     de presentación (`pursuit`, `senal`), vencimiento de una tarea (`tarea`),
-    inicio de la ventana de relicitación o fin efectivo de un contrato propio
-    (`contrato`). Una oportunidad abierta con el contrato ya adjudicado es una
+    y para un contrato propio (`contrato`) cuándo prepararse para el concurso
+    siguiente, su plazo si ya ha salido, o el fin efectivo. Una oportunidad abierta con el contrato ya adjudicado es una
     renovación anticipada: su `due_kind` es `relicitacion`. Las renovaciones del
     mercado sólo entran con `incluir_mercado=true`.
 

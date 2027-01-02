@@ -27,7 +27,7 @@ class DatosProrroga(TypedDict):
     """De qué se deduce cuánto puede alargarse un contrato (``DATOS_PRORROGA_SQL``)."""
 
     licitacion_id: str
-    titulo: str | None
+    titulo: str
     cpv: str | None
     sistema_contratacion: str | None
     fecha_inicio: str | None

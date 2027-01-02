@@ -18,14 +18,16 @@ from db.repositories.base import csv_values
 from db.repositories.pursuit_tasks import TareaAgendaRow
 from db.repositories.pursuits import AgendaPursuitRow
 from db.repositories.renovaciones import FilaRenovacion
-from services.cartera import ContratoCartera, ventana_relicitacion
+from services.cartera import ContratoCartera
 from services.competitive.renovaciones import proximas_renovaciones
+from services.relicitacion import TablaRelicitacion, cuando_prepararse, esta_vivo, estimar
 from shared.dates import a_fecha, plazo_presentacion
 from shared.dto import (
     AgendaBanda,
     AgendaContador,
     AgendaDueKind,
     AgendaUrgencia,
+    EstimacionRelicitacion,
     PipelineAgendaContadores,
     PipelineAgendaItem,
     PipelineAgendaKpis,
@@ -66,6 +68,15 @@ def _urgencia(dias: int | None) -> AgendaUrgencia:
     if dias <= 30:
         return "mes"
     return "despues"
+
+
+def _tramo_de_relicitacion(dias: int | None) -> AgendaUrgencia:
+    """La banda de un concurso que se espera: pasada la fecha de prepararse se está a tiempo.
+
+    Va en ``mes`` y no en ``vencida``: el concurso puede tardar años en salir, y el orden
+    por días pondría ese contrato por encima de todo lo que sí exige acción hoy.
+    """
+    return "mes" if dias is not None and dias < 0 else _urgencia(dias)
 
 
 type _OrdenAgenda = tuple[bool, int, int, str, str]
@@ -195,7 +206,9 @@ def _campos_pursuit(row: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def _pursuit_item(row: AgendaPursuitRow, hoy: date) -> PipelineAgendaItem:
+def _pursuit_item(
+    row: AgendaPursuitRow, hoy: date, tabla: TablaRelicitacion | None = None
+) -> PipelineAgendaItem:
     """Un pursuit abierto: su fecha es **solo** el plazo de presentación.
 
     ``next_action``/``next_action_due`` siguen viajando como dato, pero ya no
@@ -227,7 +240,7 @@ def _pursuit_item(row: AgendaPursuitRow, hoy: date) -> PipelineAgendaItem:
         "dias_restantes": dias,
     }
     if row.get("anticipada") and row.get("status") != "submitted":
-        fecha = _fecha_de_anticipada(row, hoy)
+        fecha = _fecha_de_anticipada(row, hoy, tabla)
     return PipelineAgendaItem.model_validate(
         {
             "kind": "pursuit",
@@ -243,30 +256,29 @@ def _pursuit_item(row: AgendaPursuitRow, hoy: date) -> PipelineAgendaItem:
     )
 
 
-def _fecha_de_anticipada(row: AgendaPursuitRow, hoy: date) -> dict[str, Any]:
-    """Cuándo toca moverse por el contrato que se anticipa: su ventana de relicitación.
+def _fecha_de_anticipada(
+    row: AgendaPursuitRow, hoy: date, tabla: TablaRelicitacion | None
+) -> dict[str, Any]:
+    """Cuándo toca moverse por el contrato que se anticipa (:func:`cuando_prepararse`).
 
-    Con la ventana ya abierta se está a tiempo: va en ``mes`` y no en
-    ``vencida``. Sin fecha de fin no hay ventana, y si el contrato ya terminó
-    tampoco queda día que esperar: ``sin_fecha``. No ``plazo_pasado``, que se
-    retira en bloque: la fecha suele ser estimada y hay prórrogas sin publicar.
+    Sin estimación, o con el contrato acabado y su margen cerrado, no queda día que
+    esperar: ``sin_fecha``. No ``plazo_pasado``, que se retira en bloque: la fecha
+    suele ser estimada y hay prórrogas sin publicar.
     """
     fin = a_fecha(row.get("contrato_fin"))
-    desde = hasta = None
-    if fin is not None and fin >= hoy:
-        desde, hasta = map(a_fecha, ventana_relicitacion(row.get("contrato_fin")))
-    dias = (desde - hoy).days if desde is not None else None
-    tramo = "mes" if dias is not None and dias < 0 else _urgencia(dias)
+    estimado = estimar(tabla, row, fin)
+    due = cuando_prepararse(estimado, hoy) if esta_vivo(fin, estimado, hoy) else None
+    dias = (due - hoy).days if due is not None else None
+    tramo = _tramo_de_relicitacion(dias)
     return {
         "urgencia": tramo,
         "banda": tramo,
-        "due_date": desde,
+        "due_date": due,
         "due_kind": "relicitacion",
         "dias_restantes": dias,
         "fecha_fin_efectiva": fin,
         "fecha_fin_origen": row.get("contrato_fin_origen"),
-        "relicitacion_desde": desde,
-        "relicitacion_hasta": hasta,
+        **estimado.model_dump(),
     }
 
 
@@ -345,30 +357,26 @@ def _agenda_tareas(
 def _contrato_item(contrato: ContratoCartera, hoy: date) -> PipelineAgendaItem:
     """Un contrato de la cartera propia, con la fecha que obliga a moverse.
 
-    Mientras no haya renovación preparada, la fecha es el **inicio de la
-    ventana de relicitación** (``relicitacion``): es cuándo hay que empezar,
-    no cuándo se acaba. Con la renovación ya creada —o sin ventana, que solo
-    existe si hay fecha de fin— la fecha pasa a ser el fin efectivo
-    (``fin_contrato``). Sin fecha de fin de ninguna clase, ``sin_fecha``: la
-    cartera no inventa una y la agenda tampoco.
+    Mientras no haya renovación preparada, la fecha es **cuándo prepararse**
+    para el concurso que se espera (``relicitacion``) o, si ya ha salido, su
+    último día de presentación (``plazo``). Con la renovación ya creada, o sin
+    estimación, pasa a ser el fin efectivo (``fin_contrato``). Sin fecha de fin
+    de ninguna clase, ``sin_fecha``: la cartera no inventa una y la agenda tampoco.
     """
     fin = a_fecha(contrato.fecha_fin_efectiva)
-    desde = a_fecha(contrato.relicitacion_desde)
-    # Anotados los dos: sin el `| None`, mypy infiere `date` de la primera rama
-    # y el contrato sin fecha de fin —el que existe de verdad en la cartera—
-    # deja de tipar en la segunda.
-    due: date | None
+    due = cuando_prepararse(contrato, hoy) if contrato.renovacion_pursuit_id is None else None
     due_kind: AgendaDueKind
-    if desde is not None and contrato.renovacion_pursuit_id is None:
-        due, due_kind = desde, "relicitacion"
-    else:
+    if due is None:
         due, due_kind = fin, "fin_contrato"
+    else:
+        due_kind = "plazo" if contrato.relicitacion_licitacion_id else "relicitacion"
     dias = (due - hoy).days if due is not None else None
+    tramo = _tramo_de_relicitacion(dias) if due_kind == "relicitacion" else _urgencia(dias)
     return PipelineAgendaItem.model_validate(
         {
             "kind": "contrato",
-            "urgencia": _urgencia(dias),
-            "banda": _urgencia(dias),
+            "urgencia": tramo,
+            "banda": tramo,
             "due_date": due,
             "due_kind": due_kind,
             "dias_restantes": dias,
@@ -396,8 +404,7 @@ def _contrato_item(contrato: ContratoCartera, hoy: date) -> PipelineAgendaItem:
             "fecha_fin_origen": contrato.fecha_fin_origen,
             "cartera_id": contrato.id,
             "fecha_fin_efectiva": fin,
-            "relicitacion_desde": desde,
-            "relicitacion_hasta": a_fecha(contrato.relicitacion_hasta),
+            **contrato.model_dump(include=set(EstimacionRelicitacion.model_fields)),
             "renovacion_pursuit_id": contrato.renovacion_pursuit_id,
             "prorrogas_aplicadas": contrato.prorrogas_aplicadas,
         }
@@ -413,13 +420,11 @@ def _agenda_contratos(
 ) -> list[PipelineAgendaItem]:
     """Los contratos **vivos** de la cartera que caen en el ámbito pedido.
 
-    Vivo es lo mismo aquí que en ``CarteraResumen``: sin fecha de fin, o con
-    una que todavía no ha pasado. Nadie borra una fila de la cartera, así que
-    sin este corte un contrato que acabó en 2019 entraría con su ventana de
-    relicitación abierta desde entonces —banda ``vencida``, miles de días de
-    retraso y, por el orden de la agenda, por encima de todo lo que sí exige
-    acción hoy—. Un contrato terminado ya no es un compromiso; su relicitación,
-    si llega, se busca en Agenda → Renovaciones.
+    Vivo es lo mismo aquí que en ``CarteraResumen``
+    (:func:`services.relicitacion.esta_vivo`). Nadie borra una fila de la
+    cartera, así que sin este corte entraría también un contrato que acabó en
+    2019. Uno ya terminado con la renovación preparada tampoco entra: lo que
+    queda por hacer está en esa oportunidad.
 
     El ámbito se aplica en Python sobre lo que ya devuelve ``listar_cartera``
     (son decenas de filas) con el mismo criterio que el SQL de pursuits y
@@ -430,7 +435,8 @@ def _agenda_contratos(
     items: list[PipelineAgendaItem] = []
     for contrato in contratos:
         fin = a_fecha(contrato.fecha_fin_efectiva)
-        if fin is not None and fin < hoy:
+        terminado = fin is not None and fin < hoy
+        if not esta_vivo(fin, contrato, hoy) or (terminado and contrato.renovacion_pursuit_id):
             continue
         if (
             tecnologias
@@ -529,7 +535,7 @@ def _agenda_kpis(items: list[PipelineAgendaItem]) -> PipelineAgendaKpis:
     desaparece del contador por llegar tarde. La renovación anticipada no entra:
     no tiene plazo de presentación. ``acciones_hoy`` mide tareas con
     el mismo criterio (vencidas incluidas) y ``relicitaciones_abiertas``,
-    contratos cuya ventana de relicitación ya empezó sin renovación preparada.
+    contratos a los que ya toca preparar la relicitación y no tienen renovación.
 
     ``sin_proxima_accion`` cuenta pursuits sin ``next_action`` **y** sin tarea
     abierta: la agenda emite una ``tarea`` por cada una de las dos cosas, así
