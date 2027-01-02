@@ -356,7 +356,7 @@ _Sin ítems abiertos._
 - **Riesgo:** bajo.
 
 ### [P2] ml-scoring: verificar en producción el arreglo del 2026-09-24 y cerrar sus flecos
-- **Estado actual (2027-01-02):** `mixto` — El arreglo está verificado en producción (2026-12-28 y 29): el scoring tarda unos 2 min 20 s, corre una vez por día UTC y no activa versiones peores (sirven `baja_model` v8 y el baseline de retención). Medir: los cinco puntos de abajo. Propietario: correr `scripts/audit_retencion.py --resueltos` contra la base real y decidir `ML_RETENCION_EXCLUIR_RESUELTOS`, y dar el OK para mover la publicación de `tecnologias` en `ml-entrenar.yml` al tag fijo.
+- **Estado actual (2027-01-02):** `mixto` — El arreglo está verificado en producción (2026-12-28 y 29): el scoring tarda unos 2 min 20 s, corre una vez por día UTC y no activa versiones peores (sirven `baja_model` v8 y el baseline de retención). Medir: los seis puntos de abajo. Propietario: correr `scripts/audit_retencion.py --resueltos` contra la base real y decidir `ML_RETENCION_EXCLUIR_RESUELTOS`, y dar el OK para mover la publicación de `tecnologias` en `ml-entrenar.yml` al tag fijo.
 - **Área:** services/ml/, scheduler/jobs/ml_predicciones.py, .github/workflows/ml-scoring.yml, shared/release_assets.py
 - **Problema:** el job rozaba su `timeout-minutes: 20` (1.190 de 1.200 s el 2026-09-20). Eso está resuelto; quedan los flecos que no entraron y lo que solo se ve con el tiempo.
 - **Medir:**
@@ -364,6 +364,7 @@ _Sin ítems abiertos._
   - El gate de retención en el próximo reentreno mensual (`retencion_model` v8–v10 siguen inactivas).
   - La primera versión de baja con `baja_edicion_anterior` y sin el mínimo del 10 %: si se activa, y cuánto gana en los contratos con edición anterior. Medido el 2027-01-02 en 514 servidos: la tienen 111 y mezclarla al 25 % con p50 baja su error de 13,6 a 12,4 puntos.
   - El sesgo de la baja que sirve la v8: el 58 % de las reales queda por encima de p50 y el 15 % por encima de p90 (n=515). Una versión nueva ya no se activa si repite el primero en su validación.
+  - Cuándo vuelve la cifra única de baja (`version_con_cifra`: un 10 % mejor que la mediana del segmento al entrenar y en lo medido después). La v8 pasó lo primero (0,1007 frente a 0,1228), pero sobre los contratos que puntúa hoy falla 0,1193 y el fallo del segmento en esos mismos contratos no se guardaba: lo registra el próximo entrenamiento (`mae_baseline_activa`). La vigilancia da 0,1228 frente a 0,1365 con 81 resueltos de los 100 que pide. Mientras, todo enseña el intervalo.
   - Que tras una pasada fallida el job sale `skipped`; aún no ha fallado ninguna.
 - **Ya explicado:**
   - El PSI que avisa es `peso_precio_pct` (0,30), porque agregadas y TED no traen el dato.

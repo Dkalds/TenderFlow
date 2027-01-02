@@ -258,7 +258,7 @@ nombre del componente o la forma de la respuesta que el frontend consume
 | `competitive`      | `/competitive`              | Bajas anómalas, cuota de mercado, renovaciones   |
 | `empresas`         | `/empresas`                 | Perfil y ficha de empresas licitadoras           |
 | `eventos`          | `/licitaciones/{id}/eventos` | Eventos/hitos de contratos              |
-| `predicciones`     | `/licitaciones/{id}/prediccion-baja`, `/predicciones/calibracion` | Predicción de baja anómala y calibración |
+| `predicciones`     | `/licitaciones/{id}/prediccion-baja`, `/predicciones/calibracion` | Intervalo estimado de baja y su calibración |
 | `resoluciones`     | `/resoluciones`             | Resoluciones del TACRC ya guardadas (deprecada)  |
 | `auth`             | `/auth`                     | Login password/OAuth, sesión, logout             |
 | `admin_users`      | `/admin/users`              | Administración de usuarios (scope `admin`)       |

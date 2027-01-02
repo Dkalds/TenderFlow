@@ -45,6 +45,7 @@ from services.ml.scoring import _media_global_baja, prediccion_baja, score_predi
 from shared.model_integrity import ArtefactoIncompatible, write_checksum
 from tests.ml_comun import (
     fila_sintetica,
+    registrar_version_de_baja,
     sembrar_adjudicacion,
     sembrar_expediente,
     sembrar_licitacion,
@@ -356,6 +357,11 @@ def test_el_candidato_se_compara_con_la_activa_sobre_el_mismo_valid(
     # Mismo dato, mismo entrenamiento determinista.
     assert segundo["mejora_sobre_activa"] == pytest.approx(0.0, abs=1e-9)
     assert "versión activa" not in segundo["promotion_reason"]
+    # El segmento se mide sobre esos mismos cuarenta; `mae_baseline` es la media de los folds.
+    nuevos = [f for f in construir_dataset_baja() if f.fecha >= "2025-10"]
+    fallos = [abs(p.p50 - f.baja) for p, f in zip(predecir_baseline(nuevos), nuevos, strict=True)]
+    assert segundo["mae_baseline_activa"] == pytest.approx(sum(fallos) / 40, abs=1e-5)
+    assert segundo["mae_baseline_activa"] != segundo["mae_baseline"]
 
     monkeypatch.setitem(baja_model_mod._HIPER_BASE, "max_iter", 1)
     tercero = entrenar(activar=False, model_path=tmp_path / "c.pkl")
@@ -527,6 +533,19 @@ def test_api_prediccion_baja(client, auth):
     assert resp.status_code == 200
     assert {"p10", "p50", "p90", "model_version", "computed_at", "serving"} <= set(resp.json())
     assert client.get("/api/v1/licitaciones/NADA/prediccion-baja", headers=auth).status_code == 404
+
+
+@pytest.mark.parametrize("fiable", [True, False])
+def test_api_la_mediana_solo_es_cifra_si_el_modelo_la_merece(client, auth, fiable):
+    with connect() as c:
+        _insertar_abierta(c)
+        sembrar_prediccion(c, "ABIERTA", 0.06, 0.10, 0.14, version=1)
+    registrar_version_de_baja(con_cifra=fiable)
+
+    datos = client.get("/api/v1/licitaciones/ABIERTA/prediccion-baja", headers=auth).json()
+
+    assert datos["p50"] == 0.10, "el campo sigue en el contrato"
+    assert datos.get("p50_fiable", False) is fiable
 
 
 # Target, baja real y media global: el denominador es el presupuesto de los lotes

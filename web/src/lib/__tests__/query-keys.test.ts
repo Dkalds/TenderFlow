@@ -43,7 +43,7 @@ const MUESTRAS = new Map<unknown, () => Clave[]>([
   muestra(k.prediccionKeys.escenarios, ["ES-1"], [null]),
   muestra(k.fichaKeys.detail, ["ES-1"], ["ES-2"]),
   muestra(k.fichaKeys.estado, ["ES-1"], ["ES-2"]),
-  muestra(k.simuladorKeys.detail, ["LIC-1", [0.12], 0.18], ["LIC-1", [0.13], 0.18]),
+  muestra(k.simuladorKeys.detail, ["LIC-1", "1", [0.12], 0.18], ["LIC-1", "1", [0.13], 0.18], ["LIC-1", "2"]),
   muestra(k.paginaKeys.detail, ["LIC-1", 7, 3, 10, 20], ["LIC-1", 7, 4, 10, 20]),
   muestra(k.guionKeys.detail, ["LIC-1"], ["LIC-2"]),
   // El orden de las columnas que eligió el usuario también es la petición.

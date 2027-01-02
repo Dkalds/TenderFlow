@@ -86,7 +86,8 @@ describe("cada columna", () => {
     const celdas = datos.split(";");
     const celda = (nombre: string) => celdas[cabecera.split(";").indexOf(nombre)];
     expect(celda("Valor estimado (€)")).toBe("1500000");
-    expect(celda("Baja esperada (%)")).toBe("12,5");
+    // Mientras la mediana no valga como cifra, el intervalo: el número suelto no sale del navegador.
+    expect(celda("Baja estimada (%)")).toBe("2 a 18");
     expect(celda("Duración (meses)")).toBe("24");
     expect(celda("Lotes")).toBe("3");
     expect(celda("Ofertas esperadas")).toBe("2");
@@ -96,6 +97,11 @@ describe("cada columna", () => {
     expect(celda("Adjudicatario")).toBe("Uno, S.L. · Dos, S.A.");
     expect(celda("Importe adjudicado (€)")).toBe("80000");
     expect(celda("Ofertas")).toBe("4");
+  });
+
+  it("la baja estimada sale como cifra solo sin intervalo", () => {
+    const conCifra = fila("c", { baja_esperada_pct: 12.5 });
+    expect(csvDeLista([conCifra], estadoDeConsulta("cols=baja"), rotulo)).toMatch(/;12,5;c$/);
   });
 
   it("el Score y la baja esperada son de las abiertas; cómo acabó, de las cerradas; con todas, todo", () => {
@@ -135,9 +141,10 @@ describe("dicha en el titular", () => {
     ["cpv=722", "del CPV 722 Servicios de programación"],
     ["con_iva_min=121000", "con importe con IVA de 121 mil € o más"],
     ["valor_max=999999.99", "con valor estimado de menos de 1 M €"],
-    ["baja_min=7.5", "con baja esperada de 7,5% o más"],
+    // La celda da un intervalo: el filtro dice que mira su centro.
+    ["baja_min=7.5", "con baja estimada central de 7,5% o más"],
     // Un filtro no se redondea: «5,3%» sería otro.
-    ["baja_min=5.25", "con baja esperada de 5,25% o más"],
+    ["baja_min=5.25", "con baja estimada central de 5,25% o más"],
     [
       "ministerio=Ministerio de Hacienda|Ministerio del Interior",
       "del Ministerio de Hacienda o Ministerio del Interior",

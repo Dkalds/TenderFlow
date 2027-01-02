@@ -83,6 +83,8 @@ export const COMPLETA = licitacion({
   importe_con_iva: 121_000,
   valor_estimado: 1_500_000,
   baja_esperada_pct: 12.5,
+  baja_desde_pct: 2,
+  baja_hasta_pct: 18,
   ccaa: "Cataluña",
   provincia: "Barcelona",
   organo_contratacion: "Agència de Salut, S.A.",

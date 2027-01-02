@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { ListaComparables } from "@/components/bajas-comparables";
 import { Aviso, PanelEmpty, PanelError, SUPERFICIE_PANEL } from "@/components/console/panel";
 import { PanelEsqueleto } from "@/components/pursuits/panel-esqueleto";
 import { Button } from "@/components/ui/button";
@@ -47,11 +48,13 @@ function DeDondeSalen({ precio, conTecho }: { precio: Precio; conTecho: boolean 
       {datos.distribution ? (
         <p>
           <span className="text-foreground font-medium">
-            Muestra {datos.sample_quality}: {datos.distribution.n} adjudicaciones.
+            Muestra {datos.sample_quality}: {datos.distribution.n}{" "}
+            {datos.distribution.n === 1 ? "adjudicación" : "adjudicaciones"}.
           </span>{" "}
           {criterios.length > 0 ? `Comparables por: ${criterios.join(" · ")}.` : null}
         </p>
       ) : null}
+      <ListaComparables datos={datos} />
       {datos.scenarios?.length ? (
         <p>
           {datos.scenarios

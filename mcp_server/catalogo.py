@@ -556,7 +556,7 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         "predicciones_baja",
         _V,
         _ML,
-        "Predicción de baja de adjudicación (p10/p50/p90) por licitación.",
+        "Intervalo estimado de baja de adjudicación por licitación: cita p10-p90, no p50 suelto.",
     ),
     (
         "predicciones_baja_sombra",

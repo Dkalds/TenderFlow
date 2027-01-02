@@ -150,8 +150,13 @@ export const fichaKeys = {
  */
 export const simuladorKeys = {
   all: ["simulador-precio"] as const,
-  detail: (licitacionId: string, bajas: readonly number[], referencia: number | null, media: number | null = null) =>
-    ["simulador-precio", licitacionId, [...bajas], referencia, media] as const,
+  detail: (
+    licitacionId: string,
+    lote: string | null,
+    bajas: readonly number[] = [],
+    referencia: number | null = null,
+    media: number | null = null,
+  ) => ["simulador-precio", licitacionId, lote, [...bajas], referencia, media] as const,
 };
 
 export const paginaKeys = {

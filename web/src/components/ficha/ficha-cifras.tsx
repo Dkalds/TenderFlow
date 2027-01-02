@@ -1,13 +1,15 @@
 "use client";
 
+import { ANCLA_COMPARABLES, TOPE_BAJA, bajaPct, entreBajas } from "@/components/bajas-comparables";
 import { RepartoOfertas } from "@/components/competencia-esperada";
-import { BarraPct } from "@/components/console/dibujos";
+import { BarraIntervalo, BarraPct } from "@/components/console/dibujos";
 import { StatCell, StatStrip } from "@/components/console/panel";
-import { BarraBaja } from "@/components/prediccion-baja";
 import { plazoVisual, tonoPlazo } from "@/components/pursuits/pursuit-presenters";
 import { Badge } from "@/components/ui/badge";
 import { useCompetenciaEsperada } from "@/hooks/use-competencia-esperada";
 import { usePrediccionBaja } from "@/hooks/use-prediccion-baja";
+import { usePriceScenarios } from "@/hooks/use-price-scenarios";
+import { adjudicacionesDeCohorte } from "@/lib/cohorte-precio";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 import { cn, formatCurrency, formatFechaExpediente, formatNumber, formatPercent } from "@/lib/utils";
 import { duracionLegible, mesesDeEjecucion } from "./ficha-fechas";
@@ -33,17 +35,15 @@ export function pieDeImporte(l: LicitacionDetail): string | undefined {
 
 /**
  * Las cifras con las que se decide si mirar una licitación, arriba y pegadas
- * en una tira (`StatStrip`): importe, fecha límite, baja esperada y ofertas
- * esperadas. La puntuación va junto al título (`FichaCota`), y su cifra exacta
- * sobre el desglose.
+ * en una tira (`StatStrip`): importe, fecha límite, baja de lo ya adjudicado y
+ * ofertas esperadas. La puntuación va junto al título (`FichaCota`), y su cifra
+ * exacta sobre el desglose.
  *
- * Baja y ofertas son estimaciones y lo dicen en su rótulo. Las dos salen de las
- * mismas consultas que los bloques de Competencia (`usePrediccionBaja`,
- * `useCompetenciaEsperada`): una sola petición para la cifra y para el bloque.
+ * Una estimación lo dice en su rótulo. Baja y ofertas salen de las mismas
+ * consultas que los bloques de Competencia (`usePriceScenarios`,
+ * `usePrediccionBaja`, `useCompetenciaEsperada`): una sola petición para la
+ * cifra y para el bloque.
  */
-
-/** Las predicciones de baja llegan como fracción (0,124), no como porcentaje. */
-const pct = (fraccion: number) => formatPercent(fraccion * 100);
 
 const ETIQUETA_ESTIMACION = (
   <Badge variant="outline" size="sm">
@@ -51,29 +51,83 @@ const ETIQUETA_ESTIMACION = (
   </Badge>
 );
 
-function CifraBaja({ licitacionId }: { licitacionId: string }) {
-  const { data, isPending, isError } = usePrediccionBaja(licitacionId);
-  if (isPending) return <StatCell label="Baja esperada" value={null} loading />;
-  if (isError || !data) return <StatCell label="Baja esperada" value="—" hint="Sin estimación" />;
-  if (data.baja_real != null) {
+/**
+ * La baja real si ya se adjudicó y, si no, a cuánto bajaron los contratos
+ * parecidos: un hecho que se puede abrir. La mediana del modelo solo ocupa este
+ * sitio cuando la API dice que mejora a la de su segmento (`p50_fiable`).
+ */
+function CifraBaja({ licitacionId, onBajas }: { licitacionId: string; onBajas?: () => void }) {
+  const { data, isPending } = usePrediccionBaja(licitacionId);
+  const deComparables = !isPending && data?.baja_real == null && !data?.p50_fiable;
+  const comparables = usePriceScenarios(licitacionId, null, { enabled: deComparables });
+
+  if (data?.baja_real != null) {
     return (
       <StatCell
         label="Baja real"
-        value={pct(data.baja_real)}
+        value={formatPercent(data.baja_real * 100)}
         hint={data.importe_adjudicado != null ? `Adjudicada por ${formatCurrency(data.importe_adjudicado)}` : undefined}
       />
     );
   }
-  if (data.p50 == null) return <StatCell label="Baja esperada" value="—" hint="Sin estimación" />;
+  if (data?.p50_fiable && data.p50 != null && data.p10 != null && data.p90 != null) {
+    return (
+      <StatCell
+        label="Baja esperada"
+        badge={ETIQUETA_ESTIMACION}
+        value={bajaPct(data.p50)}
+        grafico={<BarraIntervalo desde={data.p10} hasta={data.p90} mediana={data.p50} tope={TOPE_BAJA} />}
+        hint={`Lo normal aquí: ${entreBajas(data.p10, data.p90)}`}
+      />
+    );
+  }
+
+  const rotulo = "Baja en lo ya adjudicado";
+  if (isPending || comparables.isPending) return <StatCell label={rotulo} value={null} loading />;
+  const escenarios = comparables.data;
+  if (!escenarios) return <StatCell label={rotulo} value="—" hint="No se pudo cargar" />;
+  const reparto = escenarios.distribution;
+  if (!reparto) {
+    return (
+      <StatCell
+        label={rotulo}
+        value="—"
+        hint={escenarios.tender_amount_base === "sin_iva" ? "Sin contratos parecidos" : "Sin presupuesto sin IVA"}
+      />
+    );
+  }
+  const suficientes = escenarios.sample_quality !== "insuficiente";
+  const cuantas = adjudicacionesDeCohorte(reparto.n, escenarios.cohort);
+  const claseVer = "text-primary font-medium whitespace-nowrap hover:underline";
+  const [desde, hasta] = [bajaPct(reparto.p25_discount), bajaPct(reparto.p75_discount)];
   return (
     <StatCell
-      label="Baja esperada"
-      badge={ETIQUETA_ESTIMACION}
-      value={pct(data.p50)}
+      label={rotulo}
+      value={!suficientes ? "—" : desde === hasta ? desde : `${desde} – ${hasta}`}
       grafico={
-        data.p10 != null && data.p90 != null ? <BarraBaja p10={data.p10} p50={data.p50} p90={data.p90} /> : undefined
+        suficientes ? (
+          <BarraIntervalo
+            desde={reparto.p25_discount}
+            hasta={reparto.p75_discount}
+            mediana={reparto.p50_discount}
+            tope={TOPE_BAJA}
+          />
+        ) : undefined
       }
-      hint={data.p10 != null && data.p90 != null ? `Intervalo 80%: ${pct(data.p10)} – ${pct(data.p90)}` : undefined}
+      hint={
+        <>
+          {suficientes ? `La mitad de ${cuantas}` : `Solo ${cuantas}`}.{" "}
+          {onBajas ? (
+            <button type="button" className={claseVer} onClick={onBajas}>
+              Ver cuáles
+            </button>
+          ) : (
+            <a href={`#${ANCLA_COMPARABLES}`} className={claseVer}>
+              Ver cuáles
+            </a>
+          )}
+        </>
+      }
     />
   );
 }
@@ -107,8 +161,18 @@ function CifraOfertas({ licitacionId }: { licitacionId: string }) {
 /**
  * - `columnas={2}`: el inspector, dos por fila.
  * - `columnas={4}`: la ficha completa, todas en una fila desde `lg`.
+ * - `onBajas`: abre los contratos parecidos donde van en una pestaña; sin él, un
+ *   enlace a su ancla.
  */
-export function FichaCifras({ licitacion: l, columnas }: { licitacion: LicitacionDetail; columnas: 2 | 4 }) {
+export function FichaCifras({
+  licitacion: l,
+  columnas,
+  onBajas,
+}: {
+  licitacion: LicitacionDetail;
+  columnas: 2 | 4;
+  onBajas?: () => void;
+}) {
   const plazo = plazoVisual(l.fecha_limite);
 
   const celdas = [
@@ -125,7 +189,7 @@ export function FichaCifras({ licitacion: l, columnas }: { licitacion: Licitacio
       // El color de la rampa nunca va solo: lo acompaña el texto con los días.
       hint={plazo ? <span className={cn("font-medium", tonoPlazo(plazo))}>{plazo.texto}</span> : undefined}
     />,
-    <CifraBaja key="baja" licitacionId={l.id_externo} />,
+    <CifraBaja key="baja" licitacionId={l.id_externo} onBajas={onBajas} />,
     <CifraOfertas key="ofertas" licitacionId={l.id_externo} />,
   ];
 
