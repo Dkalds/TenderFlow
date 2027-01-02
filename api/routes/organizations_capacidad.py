@@ -103,8 +103,8 @@ async def _organizacion_gestionada(
 
 
 async def invalidar_ranking(organization_id: int) -> None:
-    """El ranking depende de los NIF, la facturación y el ámbito de la organización."""
-    for funcion in ("scoring", "list_en_plazo"):
+    """El ranking y la competencia dependen de los NIF, la facturación y el ámbito de la casa."""
+    for funcion in ("scoring", "list_en_plazo", "get_competencia_esperada"):
         await ainvalidate_organization_scoped("analytics", funcion, organization_id)
 
 

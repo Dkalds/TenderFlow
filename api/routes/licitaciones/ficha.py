@@ -311,14 +311,15 @@ async def get_checklist_licitacion(
     Sin caché: quien declara una certificación en su capacidad vuelve a la
     ficha esperando ver el cambio.
     """
-    if not await run_db(_lic_repo.exists, id_externo):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontrado.")
-    return await run_db(
+    checklist = await run_db(
         checklist_de_licitacion,
         int(_ctx["user_id"]),
         id_externo,
         organization_id=int(_ctx["organization_id"]),
     )
+    if checklist is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontrado.")
+    return checklist
 
 
 # ── /licitaciones/{id_externo}/historial-propio ──────────────────────────
