@@ -37,9 +37,13 @@ EVENTO_TECH_SIGNAL_MERGE = "tech_signal_merge"
 # Pasos periódicos (cadencia propia dentro de la pipeline de 4h)
 # ---------------------------------------------------------------------------
 
-_SEGUNDOS_DIA = 24 * 60 * 60
-_SEGUNDOS_SEMANA = 7 * _SEGUNDOS_DIA
-#: TTL del lock mientras el paso corre. Más que el step del cierre (35 min en
+_SEGUNDOS_SEMANA = 7 * 24 * 60 * 60
+#: Ventana de un paso diario. Con 24 h justas, una pasada que llega minutos antes que la
+#: de ayer la encuentra cerrada y el paso se retrasa un turno de 4 h. Dos horas menos es
+#: el punto medio entre turnos: abre para la pasada de mañana a esta hora y no para la
+#: anterior.
+_VENTANA_DIARIA_SEGUNDOS = 22 * 60 * 60
+#: TTL del lock mientras el paso corre. Más que el step del cierre (45 min en
 #: ``scrape-daily.yml``), para que otra pasada no lo repita en paralelo, y menos
 #: que las 4 h entre pasadas, para que la siguiente a un corte lo encuentre libre.
 _TTL_EJECUCION_SEGUNDOS = 2 * 60 * 60
@@ -227,7 +231,7 @@ def _run_sap_sin_mencion() -> str:
     """Quita SAP donde no lo nombran ni el anuncio ni el pliego (una vez al día)."""
     from services.sap_sin_mencion import quitar
 
-    return _run_periodic("sap_sin_mencion", _SEGUNDOS_DIA, quitar)
+    return _run_periodic("sap_sin_mencion", _VENTANA_DIARIA_SEGUNDOS, quitar)
 
 
 def _run_llm_tech_labeling() -> str:
@@ -263,7 +267,7 @@ def _run_llm_tech_labeling() -> str:
         if batch_failed_systemically(counts):
             raise RuntimeError(f"El lote de etiquetado por LLM falló entero: {counts}")
 
-    return _run_periodic("llm_tech_labeling", _SEGUNDOS_DIA, _run_and_check)
+    return _run_periodic("llm_tech_labeling", _VENTANA_DIARIA_SEGUNDOS, _run_and_check)
 
 
 def _run_reportes_dato() -> str:
@@ -276,7 +280,7 @@ def _run_reportes_dato() -> str:
         return STEP_SKIPPED
     return _run_periodic(
         "reportes_dato",
-        _SEGUNDOS_DIA - _MARGEN_VENTANA_SEGUNDOS,
+        _VENTANA_DIARIA_SEGUNDOS,
         lambda: resolver_reportes(presupuesto_s=presupuesto_s),
     )
 
@@ -317,7 +321,7 @@ def _run_llm_consenso() -> str:
         if counts["errores"] and not counts["leidos"]:
             raise RuntimeError(f"El consenso LLM no pudo leer nada: {counts}")
 
-    return _run_periodic("llm_consenso", _SEGUNDOS_DIA, _leer_y_comprobar)
+    return _run_periodic("llm_consenso", _VENTANA_DIARIA_SEGUNDOS, _leer_y_comprobar)
 
 
 def _run_tecnologias_auto() -> str:
@@ -472,9 +476,6 @@ def _run_watchlist_notify() -> None:
 #: varias horas: el 2026-12-24 y el 12-29 ninguna pasada programada cayó dentro,
 #: y el 29 nadie recibió el resumen. Tarde sigue sirviendo; de noche, ya no.
 _VENTANA_ENTREGA_HORAS = (6, 21)
-#: Margen bajo el periodo del lock para que la pasada del día siguiente lo
-#: encuentre libre aunque el cron llegue unos minutos antes que ayer.
-_MARGEN_VENTANA_SEGUNDOS = 4 * 60 * 60
 
 
 def _hora_peninsular(ahora: datetime | None) -> datetime:
@@ -676,7 +677,7 @@ def _run_retention_cleanup() -> str:
     """Purga histórico según la política de retención (una vez al día)."""
     from scheduler.jobs.retention_cleanup import run as run_retention_cleanup
 
-    return _run_periodic("retention_cleanup", _SEGUNDOS_DIA, run_retention_cleanup)
+    return _run_periodic("retention_cleanup", _VENTANA_DIARIA_SEGUNDOS, run_retention_cleanup)
 
 
 def _run_drift_checks() -> str:
@@ -766,7 +767,7 @@ def _run_cartera_avisos() -> str:
         if resumen.fallidos:
             raise RuntimeError(f"cartera: {resumen.fallidos} contrato(s) sin sincronizar")
 
-    return _run_periodic("cartera_avisos", _SEGUNDOS_DIA, _run)
+    return _run_periodic("cartera_avisos", _VENTANA_DIARIA_SEGUNDOS, _run)
 
 
 def _run_documentacion_avisos() -> str:
@@ -784,7 +785,7 @@ def _run_documentacion_avisos() -> str:
         emitidos = documentacion_caducidad.emitir_avisos_de_caducidad()
         log.info("documentacion_avisos_done", avisos=emitidos)
 
-    return _run_periodic("documentacion_avisos", _SEGUNDOS_DIA, _run)
+    return _run_periodic("documentacion_avisos", _VENTANA_DIARIA_SEGUNDOS, _run)
 
 
 def _run_follows_paridad() -> str:
@@ -796,14 +797,14 @@ def _run_follows_paridad() -> str:
     """
     from scheduler.jobs.follows_paridad import run as run_follows_paridad
 
-    return _run_periodic("follows_paridad", _SEGUNDOS_DIA, run_follows_paridad)
+    return _run_periodic("follows_paridad", _VENTANA_DIARIA_SEGUNDOS, run_follows_paridad)
 
 
 def _run_cambios_solos() -> str:
     """Mide los cambios de lectura y los enciende o apaga, una vez al día."""
     from scheduler.jobs.cambios_solos import run as run_cambios_solos
 
-    return _run_periodic("cambios_solos", _SEGUNDOS_DIA, run_cambios_solos)
+    return _run_periodic("cambios_solos", _VENTANA_DIARIA_SEGUNDOS, run_cambios_solos)
 
 
 def _run_llm_models_canary() -> str:
@@ -830,7 +831,7 @@ def _run_llm_models_canary() -> str:
                 f"{result['unserved']})"
             )
 
-    return _run_periodic("llm_models_canary", _SEGUNDOS_DIA, _check)
+    return _run_periodic("llm_models_canary", _VENTANA_DIARIA_SEGUNDOS, _check)
 
 
 def _run_model_artifacts_canary() -> str:
@@ -858,7 +859,7 @@ def _run_model_artifacts_canary() -> str:
                 "puede servir esas versiones (docs/runbooks/model-rollback.md)."
             )
 
-    return _run_periodic("model_artifacts_canary", _SEGUNDOS_DIA, _check)
+    return _run_periodic("model_artifacts_canary", _VENTANA_DIARIA_SEGUNDOS, _check)
 
 
 def _run_custodia() -> str:
@@ -871,5 +872,5 @@ def _run_custodia() -> str:
     from services.jobs import TIPO_CUSTODIA, enqueue
 
     return _run_periodic(
-        "custodia", _SEGUNDOS_DIA, lambda: enqueue(TIPO_CUSTODIA, {"ambito": "diario"})
+        "custodia", _VENTANA_DIARIA_SEGUNDOS, lambda: enqueue(TIPO_CUSTODIA, {"ambito": "diario"})
     )

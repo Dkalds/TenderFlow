@@ -90,7 +90,7 @@ def test_procesar_uno_cierra_segun_el_resultado_y_con_la_valla_del_consumidor(
     ahora = datetime.now(UTC)
     cierres = ("marcar_terminado", "reprogramar", "marcar_fallido")
     repo = MagicMock()
-    repo.reclamar.return_value = _fila()
+    repo.reclamar.return_value = fila = _fila()
     for metodo in cierres:
         getattr(repo, metodo).return_value = {
             "tipo": TIPO_FICHA_PLIEGO,
@@ -101,6 +101,7 @@ def test_procesar_uno_cierra_segun_el_resultado_y_con_la_valla_del_consumidor(
     with (
         patch.object(jobs, "_repo", repo),
         patch.object(jobs, "ejecutar", side_effect=resultado),
+        patch.object(jobs, "_medir_cierre", return_value={}) as medir,
     ):
         jobs.procesar_uno("w")
 
@@ -108,6 +109,8 @@ def test_procesar_uno_cierra_segun_el_resultado_y_con_la_valla_del_consumidor(
     llamada = getattr(repo, cierre)
     llamada.assert_called_once()
     assert llamada.call_args.kwargs["locked_by"] == "w"
+    # Se mide desde la reclamación, no desde el último latido.
+    assert medir.call_args.args[2] == fila["locked_at"]
 
 
 def test_un_cierre_cuyo_lock_ya_no_es_suyo_no_se_cuenta() -> None:
