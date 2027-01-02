@@ -33,7 +33,7 @@ export function PopoverEditorAmbito({
       <PopoverTrigger asChild>
         <BotonAnadir ref={disparador} onPointerEnter={onAcercarse} onFocus={onAcercarse} />
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-80">
+      <PopoverContent aria-label="Añadir al ámbito" align="start" className="w-80">
         {editor}
       </PopoverContent>
     </Popover>

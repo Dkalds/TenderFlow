@@ -86,7 +86,7 @@ export function ConsoleFrame({ children, lateral }: { children: React.ReactNode;
         <div className="has-[[data-carta]]:bg-rail relative flex min-h-0 min-w-0 flex-1 flex-col">
           {/* El hueco de carga tampoco lleva borde: el estado inicial es "en el
               tope", y ahí no hay nada debajo que separar. */}
-          <Suspense fallback={<div className="h-[52px] flex-none" />}>
+          <Suspense fallback={<div className="h-13 flex-none" />}>
             <BarraDeAmbito />
           </Suspense>
 
