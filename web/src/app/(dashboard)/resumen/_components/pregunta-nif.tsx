@@ -17,7 +17,7 @@ export function PreguntaNif({ onDescartar }: { onDescartar: () => void }) {
   const buscar = (evento: FormEvent) => {
     evento.preventDefault();
     const nif = nifLimpio(texto);
-    setError(nif ? null : NIF_NO_CUADRA);
+    setError(nif ? null : texto.trim() ? NIF_NO_CUADRA : "Escribe el NIF de tu empresa.");
     if (!nif) return;
     dejarNif(nif);
     router.push("/equipo?tab=organizacion");
@@ -29,7 +29,12 @@ export function PreguntaNif({ onDescartar }: { onDescartar: () => void }) {
         <span className="sr-only">Resumen. </span>
         ¿Cuál es el NIF <span className="text-orilla block">de tu empresa?</span>
       </h1>
-      <form onSubmit={buscar} noValidate className="mt-3 w-full max-w-90 space-y-3 @4xl:mt-5">
+      {/* En una pantalla estrecha la orilla pasa por detrás: con su fondo se sigue leyendo. */}
+      <form
+        onSubmit={buscar}
+        noValidate
+        className="border-rail-line bg-rail mt-3 w-full max-w-90 space-y-3 rounded-xl @max-4xl:border @max-4xl:p-4 @4xl:mt-5"
+      >
         <p className="text-tf-lede font-normal text-pretty">Con eso montamos casi todo.</p>
         <Field label="NIF" htmlFor="resumen-nif" error={error}>
           <Input
@@ -48,7 +53,7 @@ export function PreguntaNif({ onDescartar }: { onDescartar: () => void }) {
           />
         </Field>
         <div className="flex items-center gap-x-3">
-          <Button type="submit" size="lg" className="text-tf-lede h-12 px-5 font-semibold" disabled={!texto.trim()}>
+          <Button type="submit" size="lg" className="text-tf-lede h-12 px-5 font-semibold">
             Buscar
           </Button>
           <Button

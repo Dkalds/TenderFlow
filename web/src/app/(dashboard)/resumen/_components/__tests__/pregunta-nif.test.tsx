@@ -104,6 +104,14 @@ describe("«Buscar»", () => {
     fireEvent.change(campo, { target: { value: NIF } });
     expect(campo).toBeValid();
   });
+
+  it("sin haber escrito nada, pide el NIF en vez de decir que no cuadra", async () => {
+    montar();
+    await pregunta();
+    pulsar("Buscar");
+    expect(screen.getByLabelText("NIF")).toHaveAccessibleDescription("Escribe el NIF de tu empresa.");
+    expect(router.push).not.toHaveBeenCalled();
+  });
 });
 
 it("«Ahora no» deja los primeros pasos, no vuelve a preguntar y el foco sigue en la pantalla", async () => {

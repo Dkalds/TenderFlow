@@ -192,7 +192,7 @@ function Casilla({
 }) {
   const id = React.useId();
   return (
-    <label className="text-tf-body flex min-h-9 cursor-pointer items-center gap-2">
+    <label className="text-tf-body flex min-h-9 cursor-pointer items-center gap-2 py-1.5">
       <Checkbox
         checked={marcada}
         onCheckedChange={onMarcar}

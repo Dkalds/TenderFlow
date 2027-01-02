@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { PRESUPUESTO_RECORRIDO_MS, test as testConCuentaNueva } from "./cuenta-desechable";
 import { SEED_LICITACION } from "./fixtures";
 
 /**
@@ -244,6 +245,26 @@ test.describe("Accesibilidad básica con sesión", () => {
       await expect(page.getByRole("navigation", { name: "Sigue en" })).toBeVisible();
       await expectBasicAccessibility(page);
     });
+
+    testConCuentaNueva(
+      `el alta con el NIF, a ${viewport.width} px, es accesible de Resumen a Equipo`,
+      async ({ page }) => {
+        testConCuentaNueva.setTimeout(PRESUPUESTO_RECORRIDO_MS);
+        await page.setViewportSize(viewport);
+        await page.goto("/resumen");
+        const nif = page.getByLabel("NIF");
+        await expect(nif).toBeVisible({ timeout: 20_000 });
+        await nif.press("Enter");
+        await expect(nif).toHaveAccessibleDescription("Escribe el NIF de tu empresa.");
+        await expectBasicAccessibility(page);
+
+        await nif.fill("B12345674"); // pragma: allowlist secret
+        await nif.press("Enter");
+        await expect(page.getByRole("button", { name: "Crear mi equipo" })).toBeVisible({ timeout: 20_000 });
+        await expect(page.getByRole("checkbox", { name: "SAP", exact: true })).toBeVisible();
+        await expectBasicAccessibility(page);
+      },
+    );
   }
 });
 

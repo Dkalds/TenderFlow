@@ -25,7 +25,7 @@ export function CasillasTecnologia({
           .filter(Boolean)
           .join(" · ");
         return (
-          <label key={tecnologia} className="text-tf-body flex min-h-9 cursor-pointer items-center gap-2">
+          <label key={tecnologia} className="text-tf-body flex min-h-9 cursor-pointer items-center gap-2 py-1.5">
             <Checkbox
               checked={elegidas.includes(tecnologia)}
               disabled={disabled}
