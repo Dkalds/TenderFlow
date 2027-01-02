@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
-    ColumnElement,
     Text,
     UnaryExpression,
     and_,
@@ -162,7 +161,7 @@ class BusquedaMixin:
             )
 
         # El id desempata: muchas filas comparten fecha, y sin él dos páginas podían solaparse.
-        orden: list[ColumnElement[Any]] = [order, licitaciones.c.id_externo]  # Any: como `pagina`
+        orden = [order, licitaciones.c.id_externo]
         if texto_q := q.strip() if q else "":
             base_clauses.append(a_core(*texto_libre_sql("licitaciones", texto_q)))
             if por_relevancia and not sort:

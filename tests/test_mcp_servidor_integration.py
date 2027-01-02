@@ -223,7 +223,8 @@ def test_lista_las_once_tools_de_solo_lectura(admin: Admin) -> None:
     entrada = tools["buscar_licitaciones"]["inputSchema"]
     limite = entrada["properties"]["limite"]
     assert (limite["default"], limite["minimum"], limite["maximum"]) == (20, 1, 50)
-    assert entrada["required"] == ["texto"]
+    # Sin nada obligatorio: «lo abierto de este órgano» no lleva texto que buscar.
+    assert "required" not in entrada
 
 
 def test_las_salidas_reales_casan_con_su_output_schema(admin: Admin) -> None:

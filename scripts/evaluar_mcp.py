@@ -5,9 +5,11 @@ script se las hace a un modelo que solo dispone de las tools del servidor desple
 y compara. Se pasa tras cambiar el glosario, la descripción de una tool o lo que
 devuelve: ningún test ve si un modelo las entiende.
 
-El modelo es el del producto (NVIDIA NIM, ``llm.client.DEFAULT_MODEL``) y solo recibe
-las tools de mercado: ``consultar_sql_clientes`` se queda fuera, porque lo que
-devuelve son datos de clientes y no hacen falta para ninguna pregunta.
+El modelo es el del producto (NVIDIA NIM, ``llm.client.DEFAULT_MODEL``), que es gratis;
+con ``--model``, uno de Claude o de OpenAI, que son con los que se conecta la gente.
+Solo recibe las tools de mercado: ``consultar_sql_clientes`` se queda fuera, porque lo
+que devuelve son datos de clientes y no hacen falta para ninguna pregunta. Las tools de
+cliente tienen su examen, sobre datos inventados, en ``tests/eval/test_eval_mcp_cliente.py``.
 
 Cuesta llamadas al modelo y necesita un token de administrador, así que vive fuera de
 CI. Un modelo no contesta siempre igual: una pregunta que cambia se repite antes de
@@ -19,6 +21,9 @@ Uso (cómo sacar el token, en ``docs/runbooks/mcp-interno.md``)::
     make eval-mcp ARGS="--salida antes.json"
     # ... se cambia el glosario y se despliega ...
     make eval-mcp ARGS="--contra antes.json"
+
+Con un modelo de OpenAI hace falta ``OPENAI_API_KEY``; con uno de Claude,
+``ANTHROPIC_API_KEY`` y ``pip install "anthropic<2"``. Los dos se pagan.
 
 Sale con 1 si con ``--contra`` falla una pregunta que antes acertaba, y con 2 si no
 se pudo evaluar nada.
@@ -46,6 +51,10 @@ URL_POR_DEFECTO = "https://tenderflow-mcp.onrender.com/mcp"
 TOOLS_FUERA = frozenset({"consultar_sql_clientes"})
 MAX_VUELTAS = 20
 MAX_TOKENS = 4_000
+#: Para los que razonan: el razonamiento sale del mismo tope que la respuesta.
+MAX_TOKENS_RAZONANDO = 16_000
+#: Los planes limitan por minuto; el SDK espera entre intentos.
+REINTENTOS = 6
 # shortcut: cada resultado se corta aquí para que quepan veinte en el contexto del
 # modelo, subirlo si una pregunta falla porque la respuesta quedó más allá.
 MAX_CHARS_RESULTADO = 20_000
@@ -87,51 +96,133 @@ def extraer_respuesta(texto: str) -> str:
     return valor.strip().split("\n")[0].strip() if marca else ""
 
 
+def cliente_llm(modelo: str) -> Any:
+    """El SDK asíncrono del proveedor de ``modelo``, con su clave del entorno."""
+    from llm.client import _NVIDIA_BASE_URL, _get_key, provider_for
+
+    proveedor = provider_for(modelo)
+    if proveedor == "anthropic":
+        import anthropic  # type: ignore[import-not-found]  # extra opcional `llm` de pyproject, fuera de requirements
+
+        return anthropic.AsyncAnthropic(max_retries=REINTENTOS)
+    from openai import AsyncOpenAI
+
+    if proveedor == "openai":
+        return AsyncOpenAI(max_retries=REINTENTOS)
+    return AsyncOpenAI(
+        api_key=_get_key("NVIDIA_API_KEY"),
+        base_url=_NVIDIA_BASE_URL,
+        timeout=120,
+        max_retries=REINTENTOS,
+    )
+
+
 async def responder(llm: Any, modelo: str, mcp: Any, tools: list[Any], pregunta: str) -> str:
     """Bucle de herramientas hasta que el modelo deja de pedirlas; devuelve su texto final."""
+    from llm.client import provider_for
+
+    proveedor = provider_for(modelo)
+    if proveedor == "anthropic":
+        return await _responder_claude(llm, modelo, mcp, tools, pregunta)
+    return await _responder_openai(llm, modelo, mcp, tools, pregunta, nim=proveedor == "nvidia")
+
+
+async def _responder_openai(
+    llm: Any, modelo: str, mcp: Any, tools: list[Any], pregunta: str, *, nim: bool
+) -> str:
     from llm.client import chat_template_kwargs_for
 
-    plantilla = chat_template_kwargs_for(modelo)
+    parametros: dict[str, Any] = {"max_completion_tokens": MAX_TOKENS_RAZONANDO}
+    if nim:
+        parametros = {"max_tokens": MAX_TOKENS, "temperature": 0}
+        if plantilla := chat_template_kwargs_for(modelo):
+            parametros["extra_body"] = {"chat_template_kwargs": plantilla}
+    funciones = [
+        {
+            "type": "function",
+            "function": {
+                "name": t.name,
+                "description": t.description or "",
+                "parameters": t.input_schema,
+            },
+        }
+        for t in tools
+    ]
     mensajes: list[Any] = [
         {"role": "system", "content": INSTRUCCIONES},
         {"role": "user", "content": pregunta},
     ]
-    permitidas = {t["function"]["name"] for t in tools}
     for _ in range(MAX_VUELTAS):
         completado = await llm.chat.completions.create(
-            model=modelo,
-            messages=mensajes,
-            tools=tools,
-            temperature=0,
-            max_tokens=MAX_TOKENS,
-            extra_body={"chat_template_kwargs": plantilla} if plantilla else None,
+            model=modelo, messages=mensajes, tools=funciones, **parametros
         )
         mensaje = completado.choices[0].message
         if not mensaje.tool_calls:
             return mensaje.content or ""
         mensajes.append(mensaje.model_dump(exclude_none=True))
         for llamada in mensaje.tool_calls:
+            funcion = llamada.function
             mensajes.append(
                 {
                     "role": "tool",
                     "tool_call_id": llamada.id,
-                    "content": await _llamar(mcp, permitidas, llamada.function),
+                    "content": await _llamar(mcp, tools, funcion.name, funcion.arguments),
                 }
             )
     raise RuntimeError(f"sin respuesta tras {MAX_VUELTAS} vueltas")
 
 
-async def _llamar(mcp: Any, permitidas: set[str], funcion: Any) -> str:
-    """Ejecuta una tool. Lo que el modelo pidió mal vuelve como texto, para que corrija."""
-    if funcion.name not in permitidas:
-        return f"Error: no existe la herramienta {funcion.name!r}"
-    try:
-        argumentos = json.loads(funcion.arguments or "{}")
-    except json.JSONDecodeError as exc:
-        return f"Error: los argumentos no son JSON ({exc})"
+async def _responder_claude(
+    llm: Any, modelo: str, mcp: Any, tools: list[Any], pregunta: str
+) -> str:
+    definiciones = [
+        {"name": t.name, "description": t.description or "", "input_schema": t.input_schema}
+        for t in tools
+    ]
+    mensajes: list[Any] = [{"role": "user", "content": pregunta}]
+    for _ in range(MAX_VUELTAS):
+        completado = await llm.messages.create(
+            model=modelo,
+            max_tokens=MAX_TOKENS_RAZONANDO,
+            system=INSTRUCCIONES,
+            tools=definiciones,
+            messages=mensajes,
+            cache_control={"type": "ephemeral"},  # cada vuelta repite todo lo anterior
+        )
+        if completado.stop_reason == "refusal":
+            # Sin modelo de respaldo: contestaría otro, y se mide este.
+            raise RuntimeError("el modelo se negó a contestar")
+        if completado.stop_reason != "tool_use":
+            return "".join(b.text for b in completado.content if b.type == "text")
+        mensajes.append({"role": "assistant", "content": completado.content})
+        resultados = [
+            {
+                "type": "tool_result",
+                "tool_use_id": b.id,
+                "content": await _llamar(mcp, tools, b.name, b.input),
+            }
+            for b in completado.content
+            if b.type == "tool_use"
+        ]
+        mensajes.append({"role": "user", "content": resultados})
+    raise RuntimeError(f"sin respuesta tras {MAX_VUELTAS} vueltas")
+
+
+async def _llamar(mcp: Any, tools: list[Any], nombre: str, argumentos: Any) -> str:
+    """Ejecuta una tool. Lo que el modelo pidió mal vuelve como texto, para que corrija.
+
+    ``argumentos``: OpenAI y NVIDIA los mandan como texto JSON; Claude, ya leídos.
+    """
+    if nombre not in {t.name for t in tools}:
+        return f"Error: no existe la herramienta {nombre!r}"
+    if isinstance(argumentos, str):
+        try:
+            argumentos = json.loads(argumentos or "{}")
+        except json.JSONDecodeError as exc:
+            return f"Error: los argumentos no son JSON ({exc})"
     if not isinstance(argumentos, dict):
         return "Error: los argumentos no son un objeto JSON"
-    resultado = await mcp.call_tool(funcion.name, argumentos)
+    resultado = await mcp.call_tool(nombre, argumentos)
     texto = "\n".join(c.text for c in resultado.content if c.type == "text")
     if len(texto) > MAX_CHARS_RESULTADO:
         texto = f"{texto[:MAX_CHARS_RESULTADO]}\n[… resultado cortado: pide menos filas o columnas]"
@@ -141,18 +232,7 @@ async def _llamar(mcp: Any, permitidas: set[str], funcion: Any) -> str:
 async def evaluar(
     llm: Any, modelo: str, mcp: Any, preguntas: list[tuple[str, str]]
 ) -> list[dict[str, Any]]:
-    tools = [
-        {
-            "type": "function",
-            "function": {
-                "name": t.name,
-                "description": t.description or "",
-                "parameters": t.input_schema,
-            },
-        }
-        for t in (await mcp.list_tools()).tools
-        if t.name not in TOOLS_FUERA
-    ]
+    tools = [t for t in (await mcp.list_tools()).tools if t.name not in TOOLS_FUERA]
     resultados = []
     for i, (pregunta, esperada) in enumerate(preguntas, start=1):
         fila: dict[str, Any] = {"pregunta": pregunta, "esperada": esperada}
@@ -183,18 +263,9 @@ async def _evaluar_desplegado(url: str, token: str, modelo: str) -> list[dict[st
     import httpx2
     from mcp import Client
     from mcp.client.streamable_http import streamable_http_client
-    from openai import AsyncOpenAI
 
-    from llm.client import _NVIDIA_BASE_URL, _get_key
-
-    # `max_retries`: el plan gratuito de NIM limita por minuto y el SDK espera entre intentos.
     async with (
-        AsyncOpenAI(
-            api_key=_get_key("NVIDIA_API_KEY"),
-            base_url=_NVIDIA_BASE_URL,
-            timeout=120,
-            max_retries=6,
-        ) as llm,
+        cliente_llm(modelo) as llm,
         httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}, timeout=60) as http,
         Client(streamable_http_client(url, http_client=http)) as mcp,
     ):
@@ -202,14 +273,18 @@ async def _evaluar_desplegado(url: str, token: str, modelo: str) -> list[dict[st
 
 
 def main(argv: list[str] | None = None) -> int:
-    from llm.client import DEFAULT_MODEL
+    from llm.client import DEFAULT_MODEL, provider_for
 
     parser = argparse.ArgumentParser(description="Evalúa el MCP con un LLM real.")
     parser.add_argument("--url", default=URL_POR_DEFECTO, help="Endpoint /mcp")
-    parser.add_argument("--model", default=DEFAULT_MODEL, help="Modelo de NVIDIA NIM")
+    parser.add_argument(
+        "--model", default=DEFAULT_MODEL, help="Modelo de NVIDIA NIM, de Claude o de OpenAI"
+    )
     parser.add_argument("--salida", type=Path, help="Guarda el resultado en JSON")
     parser.add_argument("--contra", type=Path, help="Resultado anterior a comparar")
     args = parser.parse_args(argv)
+    if provider_for(args.model) == "unknown":
+        parser.error(f"no sé de qué proveedor es {args.model!r}")
 
     # Por variable de entorno: en la línea de comandos quedaría en el historial.
     token = os.environ.get("MCP_TOKEN", "").strip()

@@ -2,7 +2,7 @@
 
 Son tres: ``buscar_licitaciones`` (búsqueda de texto con filtros),
 ``buscar_en_pliegos`` (fragmentos de pliego relevantes para una pregunta) y
-``ficha_licitacion`` (el expediente completo).
+``ficha_licitacion`` (el expediente completo). Las de análisis, en ``mercado.py``.
 
 A diferencia de ``consultar_sql``, **no** leen con el rol del MCP: pasan por los
 repositorios y servicios normales de la aplicación (``DATABASE_URL``), igual que
@@ -286,7 +286,7 @@ def buscar_licitaciones(
             "entre los tres. Admite comillas y -palabra. Vacío = sin filtro de texto. "
             "Ejemplo: 'mantenimiento SAP'",
         ),
-    ],
+    ] = "",
     estado: Annotated[
         list[_Etiqueta] | None,
         Field(
