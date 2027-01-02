@@ -346,9 +346,12 @@ def test_desiertas() -> None:
     contrato("desistida", estado="RES", algun_lote_desierto=False)
     contrato("no-consta", estado="RES")
     contrato("sin-resolver", estado="PUB")
+    # Con un lote desierto y otros a los que aún se puede ir.
+    contrato("lotes-vivos", estado="PUB", algun_lote_desierto=True)
+    contrato("lotes-en-evaluacion", estado="EV", algun_lote_desierto=True)
     assert _ids(situacion="desierta") == {"desierta", "anulada-desierta"}
     assert _casi(Ficha(situacion="desierta")) == {
-        "desierta_en_parte": 1,
+        "desierta_en_parte": 3,
         "desierta_desconocida": 1,
     }
     solo = Ficha(situacion="desierta", texto=("sin-resolver",))

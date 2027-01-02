@@ -212,7 +212,7 @@ describe("textoAviso", () => {
       "2 contratos cumplen lo demás, pero no consta si quedaron desiertos.",
     );
     expect(textoAviso({ tipo: "desierta_en_parte", n: 2 }, "recuento")).toBe(
-      "No se cuentan 2 contratos con algún lote desierto y otro adjudicado.",
+      "No se cuentan 2 contratos con algún lote desierto y otro adjudicado o sin resolver.",
     );
   });
 

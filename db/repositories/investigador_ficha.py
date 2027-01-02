@@ -69,6 +69,7 @@ _MAX_DUDOSOS = 20
 _MAX_CERCANOS = 5
 _MAX_RANKING = 20
 _ESTADOS = {"en_evaluacion": ("EV",), "adjudicada": ("ADJ", "RES", "EJEC"), "anulada": ("ANUL",)}
+_RESUELTOS = [*_ESTADOS["adjudicada"], *_ESTADOS["anulada"]]
 _CON_GANADOR_SQL = "EXISTS (SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id = l.id_externo)"
 
 _PRESUPUESTO_SQL = (
@@ -325,8 +326,11 @@ def _del_contrato(ficha: Ficha, hoy: date) -> _Filtros:
         f.y(abierta_sql("l.estado"))
         f.y(plazo_vivo_sql("l.fecha_limite", "%s"), hoy.isoformat())
     elif ficha.situacion == "desierta":
-        # Entera: con un lote desierto y otro adjudicado hay contrato, y va en su aviso.
-        f.y(f"l.algun_lote_desierto AND NOT {_CON_GANADOR_SQL}")
+        # Entera: con otro lote adjudicado o sin resolver, va en su aviso.
+        f.y(
+            f"l.algun_lote_desierto AND l.estado = ANY(%s) AND NOT {_CON_GANADOR_SQL}",
+            _RESUELTOS,
+        )
     elif ficha.situacion:
         f.y("l.estado = ANY(%s)", list(_ESTADOS[ficha.situacion]))
     f.euros(f"({_PRESUPUESTO_SQL})", ficha.presupuesto_min, ficha.presupuesto_max)
@@ -689,14 +693,15 @@ def casi_cumplen(ficha: Ficha, firmes: Firmes, *, hoy: date) -> list[AvisoInvest
         casos.append(("pyme_desconocida", sin, _Expresion(no_consta, adj.params)))
     if ficha.situacion == "desierta":
         sin = ficha.model_copy(update={"situacion": None})
-        en_parte = _Expresion(f"l.algun_lote_desierto AND {_CON_GANADOR_SQL}")
-        resueltos = [*_ESTADOS["adjudicada"], *_ESTADOS["anulada"]]
+        en_parte = (
+            f"l.algun_lote_desierto AND ((l.estado = ANY(%s)) IS NOT TRUE OR {_CON_GANADOR_SQL})"
+        )
         no_consta = (
             f"l.algun_lote_desierto IS NULL AND l.estado = ANY(%s) AND NOT {_CON_GANADOR_SQL}"
         )
         casos += [
-            ("desierta_en_parte", sin, en_parte),
-            ("desierta_desconocida", sin, _Expresion(no_consta, [resueltos])),
+            ("desierta_en_parte", sin, _Expresion(en_parte, [_RESUELTOS])),
+            ("desierta_desconocida", sin, _Expresion(no_consta, [_RESUELTOS])),
         ]
     avisos = []
     for tipo, sin, ademas in casos:

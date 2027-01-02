@@ -304,8 +304,8 @@
    "pregunta": "licitaciones de ciberseguridad que quedaron desiertas en 2026",
    "anteriores": [],
    "tipo": "listado",
-   "debe": "{CIBERSEGURIDAD} AND l.algun_lote_desierto AND NOT EXISTS (SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id=l.id_externo) AND l.fecha_publicacion>='2026-01-01' AND l.fecha_publicacion<'2027-01-01'",
-   "admisible": "{CIBERSEGURIDAD} AND l.algun_lote_desierto AND NOT EXISTS (SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id=l.id_externo) AND (l.fecha_publicacion LIKE '2026%' OR l.fecha_actualizacion_fuente LIKE '2026%')"
+   "debe": "{CIBERSEGURIDAD} AND l.algun_lote_desierto AND l.estado IN ('ADJ','RES','EJEC','ANUL') AND NOT EXISTS (SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id=l.id_externo) AND l.fecha_publicacion>='2026-01-01' AND l.fecha_publicacion<'2027-01-01'",
+   "admisible": "{CIBERSEGURIDAD} AND l.algun_lote_desierto AND l.estado IN ('ADJ','RES','EJEC','ANUL') AND NOT EXISTS (SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id=l.id_externo) AND (l.fecha_publicacion LIKE '2026%' OR l.fecha_actualizacion_fuente LIKE '2026%')"
   }
  ]
 }

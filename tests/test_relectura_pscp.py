@@ -222,6 +222,23 @@ def test_releer_un_expediente_trae_todos_sus_lotes() -> None:
     assert _foto()["lotes"] == [("1",), ("2",)]
 
 
+@pytest.mark.parametrize("desierto", ["row-a", "row-z"])
+def test_un_lote_desierto_se_guarda_venga_en_la_fila_que_venga(releer: Any, desierto: str) -> None:
+    filas = [
+        _lote(n, rid) | {"resultat": "Desert" if rid == desierto else "Adjudicat"}
+        for n, rid in ((1, "row-a"), (2, "row-z"))
+    ]
+    guardado = "SELECT algun_lote_desierto FROM licitaciones WHERE id_externo = %s"
+    _ingerido(*filas)
+    assert _todo(guardado, _ID) == [(True,)]
+
+    # Guardado sin leer el resultado, como lo anterior a la columna.
+    with connect() as c:
+        c.execute("UPDATE licitaciones SET algun_lote_desierto = NULL")
+    releer([filas[0], *_RELLENO, filas[1]])
+    assert _todo(guardado, _ID) == [(True,)]
+
+
 def _sin_lote(n: int, rid: str, marca: str = _MARCA) -> dict[str, object]:
     return {k: v for k, v in _lote(n, rid).items() if k != "numero_lot"} | {":updated_at": marca}
 

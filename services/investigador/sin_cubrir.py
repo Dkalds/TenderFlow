@@ -27,7 +27,12 @@ CPV = r"(?:cpvs?|(?:codigos?|grupos?|division(?:es)?) (?:de )?\d{2,8})"
 _UTE = r"(?:utes?|union(?:es)? temporal(?:es)?)"
 _PYME = r"(?:(?:micro)?pymes?|start-? ?ups?|(?:pequen|median)as? (?:y medianas? )?empresas?)"
 #: «Para pymes» no es ganados por ellas, y «que no sean pymes» no tiene valor en la ficha.
-_NO_GANADORA = r"(?:para|(?:no|ni|sin|excepto|menos|salvo)(?: \w+){0,3}?)(?: (?:las?|unas?))?"
+#: Entre el «no» y el nombre, solo lo que los une: «sin prórroga ganados por pymes» niega otra cosa.
+_HASTA_EL_NOMBRE = (
+    r"(?: (?:sean?|son|es|fue\w*|ha|han|hayan?|sido|gan\w+|adjudic\w+|contar|incluir|que|del?|a|por|"
+    r"en|las?|los|unas?|ningun\w*))*"
+)
+_NO_GANADORA = rf"(?:para(?: (?:las?|unas?))?|(?:no|ni|sin|excepto|menos|salvo){_HASTA_EL_NOMBRE})"
 NO_ES_LA_GANADORA = rf"{_NO_GANADORA} (?:{_UTE}|{_PYME})"
 #: «Quita el filtro del 72»: que la ficha no lo lleve es lo que se pide.
 _QUITADO = re.compile(

@@ -158,8 +158,9 @@ _CPV = re.compile(rf"\b(?:{CPV}|\d{{8}})\b")
 _NO_ES_LA_GANADORA = re.compile(rf"\b{NO_ES_LA_GANADORA}\b")
 _ABIERTAS = re.compile(r"\babiertas?\b")
 _PROCEDIMIENTO = re.compile(
-    r"\b(?:procedimientos?|abiertos?|simplificad\w+|abreviad\w+|menor(?:es)?(?! (?:de|a|que)\b)|"
-    r"negocia\w+|restringid\w+|dialogos?|marco|dinamicos?|innovacion|direct[ao]s?|dedo)\b"
+    r"\b(?:procedimientos?|abiertos?|\w*simplificad\w+|abreviad\w+|menor(?:es)?(?! (?:de|a|que)\b)|"
+    r"negocia\w+|restringid\w+|dialogos?|marco|dinamicos?|sda|innovacion|concursos? de proyectos|"
+    r"direct[ao]s?|dedo)\b"
 )
 _FECHAS = [c for c in Ficha.model_fields if c.endswith(("_desde", "_hasta"))]
 #: Por su nombre plegado: el campo donde va y cómo se escribe ahí.

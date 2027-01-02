@@ -140,9 +140,10 @@ def test_ruta_licitaciones_filtra_por_ventana_de_cierre(client, auth, cierres):
     assert data["total"] == 2
 
 
+@pytest.mark.parametrize("fecha", ["27-08-2026", "2027-02-31"])
 @pytest.mark.parametrize("parametro", ["cierre_desde", "cierre_hasta"])
-def test_ruta_licitaciones_rechaza_una_fecha_de_cierre_malformada(client, auth, parametro):
-    """Mismo 422 que `fecha_desde`: el formato se valida en el borde, no en SQL."""
-    response = client.get(f"/api/v1/licitaciones?{parametro}=27-08-2026", headers=auth)
+def test_ruta_licitaciones_rechaza_una_fecha_de_cierre_que_no_es(client, auth, parametro, fecha):
+    """Mismo 422 que `fecha_desde`: se valida en el borde. Sin él, el filtro se ignora."""
+    response = client.get(f"/api/v1/licitaciones?{parametro}={fecha}", headers=auth)
     assert response.status_code == 422
     assert parametro in response.json()["detail"]

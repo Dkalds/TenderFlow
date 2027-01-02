@@ -771,6 +771,13 @@ def _vaciar_plazo_discrepante(filas: Sequence[Licitacion]) -> None:
                     setattr(lic, campo, None)
 
 
+def _repartir_desierto(filas: Sequence[Licitacion]) -> None:
+    """Cada fila habla de su lote, y se guarda una sola: que todas digan si alguno quedó desierto."""
+    if any(lic.algun_lote_desierto for lic in filas):
+        for lic in filas:
+            lic.algun_lote_desierto = True
+
+
 class _LoteDeIngesta:
     """El lote pendiente de escribir de un run, con su dedupe por recencia.
 
@@ -986,6 +993,7 @@ class _LoteDeIngesta:
             self._quitar_las_repetidas()
         for filas in self.filas_de_lote.values():
             _vaciar_plazo_discrepante(filas)
+            _repartir_desierto(filas)
         if self.segun_lote:
             self._elegir_entre_filas_de_lote()
         upsert_result = upsert_licitaciones_with_history(

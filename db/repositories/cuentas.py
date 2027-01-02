@@ -28,6 +28,7 @@ from db.repositories.renovaciones import rango_vencimiento_sql
 from db.sql_fragments import (
     abierta_hoy_sql,
     cortes_publicacion_noticia,
+    dia_plazo_sql,
     exclude_duplicados_sql,
     exclude_ted_pendiente_sql,
     fecha_fin_origen_sql,
@@ -382,6 +383,7 @@ _ORDEN_CUENTAS = "ORDER BY COALESCE(c.nombre_norm, lower(c.organo_nombre)), c.id
 _UNIVERSO = universo_organos_sql("l")
 
 _ABIERTA = abierta_hoy_sql("l")
+_DIA_DE_CIERRE = dia_plazo_sql("l.fecha_limite")
 
 #: Licitaciones de los órganos de las cuentas: el cruce que usan todos los
 #: bloques. Va por el índice por expresión de v146.
@@ -1017,9 +1019,9 @@ class CuentasRepository:
                     "SELECT co.cuenta_id, "
                     f"       COUNT(*) FILTER (WHERE {_ABIERTA}) AS abiertas, "
                     "       MAX(l.primera_extraccion) AS ultima_publicacion, "
-                    "       COALESCE(array_agg(DISTINCT substr(l.fecha_limite, 1, 10)) FILTER ("
+                    f"       COALESCE(array_agg(DISTINCT {_DIA_DE_CIERRE}) FILTER ("
                     f"          WHERE {_ABIERTA} "
-                    f"            AND substr(l.fecha_limite, 1, 10) {rango_vencimiento_sql()}"
+                    f"            AND {_DIA_DE_CIERRE} {rango_vencimiento_sql()}"
                     "       ), '{}') AS plazos, "
                     "       (array_agg(jsonb_build_object("
                     "          'id_externo', l.id_externo, 'titulo', l.titulo, "

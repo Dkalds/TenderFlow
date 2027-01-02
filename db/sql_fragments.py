@@ -242,14 +242,16 @@ def universo_organos_sql(alias: str = "l") -> str:
 
 
 def abierta_hoy_sql(alias: str = "l") -> str:
-    """Se puede entrar hoy: estado no terminal y fecha límite no pasada, o un SDA que sigue vivo.
+    """Se puede entrar hoy: estado no terminal y día de cierre no pasado, o un SDA que sigue vivo.
 
     Sin la fecha, «abierta» contaría expedientes de 2019 que nadie cerró. Sin los SDA
-    (:data:`SDA_VIVOS_SQL`), un número menor que el de la lista que abre.
+    (:data:`SDA_VIVOS_SQL`), un número menor que el de la lista que abre. Los días son
+    peninsulares, como en esa lista.
     """
-    hoy = "to_char(now() AT TIME ZONE 'Europe/Madrid', 'YYYY-MM-DD')"
+    hoy = HOY_PENINSULAR_SQL
     return (
-        f"(({abierta_sql(f'{alias}.estado')} AND substr({alias}.fecha_limite, 1, 10) >= {hoy}) "
+        f"(({abierta_sql(f'{alias}.estado')} "
+        f"AND {dia_plazo_sql(f'{alias}.fecha_limite')} >= {hoy}) "
         f"OR {alias}.id_externo IN ({SDA_VIVOS_SQL.replace('%s', hoy)}))"
     )
 
@@ -487,9 +489,10 @@ def dia_plazo_sql(expr: str) -> str:
     )
 
 
-def plazo_vivo_sql(
-    expr: str, hoy_sql: str = "to_char(now() AT TIME ZONE 'Europe/Madrid', 'YYYY-MM-DD')"
-) -> str:
+HOY_PENINSULAR_SQL = "to_char(now() AT TIME ZONE 'Europe/Madrid', 'YYYY-MM-DD')"
+
+
+def plazo_vivo_sql(expr: str, hoy_sql: str = HOY_PENINSULAR_SQL) -> str:
     """Sin zona no se supone una hora. ``hoy_sql`` es SQL constante o un parámetro."""
     return f"COALESCE(({instante_plazo_sql(expr)}) > now(), LEFT({expr}, 10) >= {hoy_sql})"
 

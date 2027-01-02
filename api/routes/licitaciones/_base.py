@@ -38,11 +38,18 @@ _doc_repo = DocumentosRepository()
 
 
 def _validate_date(value: str | None, field: str) -> None:
-    """Raise 422 si el valor no es YYYY-MM-DD."""
-    if value is not None and not _DATE_RE.match(value):
+    """Raise 422 si el valor no es un día que exista, en YYYY-MM-DD."""
+    if value is None:
+        return
+    try:
+        # El patrón además: `fromisoformat` acepta también `20270101` y `2027-W01-1`.
+        valida = bool(_DATE_RE.match(value) and date.fromisoformat(value))
+    except ValueError:
+        valida = False
+    if not valida:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"Parámetro '{field}' debe tener formato YYYY-MM-DD, recibido: {value!r}",
+            detail=f"Parámetro '{field}' debe ser una fecha YYYY-MM-DD, recibido: {value!r}",
         )
 
 

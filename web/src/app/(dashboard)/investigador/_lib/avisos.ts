@@ -66,7 +66,7 @@ export function textoAviso({ tipo, n, de }: Aviso, salida: SalidaFicha): string 
     case "desierta_desconocida":
       return `${contratos(n)} ${uno ? "cumple" : "cumplen"} lo demás, pero no consta si ${uno ? "quedó desierto" : "quedaron desiertos"}.`;
     case "desierta_en_parte":
-      return `No se ${uno ? "cuenta" : "cuentan"} ${contratos(n)} con algún lote desierto y otro adjudicado.`;
+      return `No se ${uno ? "cuenta" : "cuentan"} ${contratos(n)} con algún lote desierto y otro adjudicado o sin resolver.`;
   }
 }
 

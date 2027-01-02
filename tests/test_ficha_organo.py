@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 from urllib.parse import quote
 
+from shared.dates import hoy_peninsular
 from tests.test_avisos_outbox_integracion import _duplicado
 from tests.test_cuentas_organos import (
     _ECONOMIA,
@@ -83,6 +85,24 @@ def test_un_organo_que_nadie_sigue_tiene_ficha(e: Equipo) -> None:  # noqa: F811
         ("Socia de la UTE SL", _dentro_de(40)),
     ]
     assert [o["id"] for o in ficha["oportunidades"]["items"]] == [oportunidad]
+
+
+def test_lo_que_cierra_de_madrugada_cierra_ese_dia_en_la_peninsula(e: Equipo) -> None:  # noqa: F811
+    """Las 23:30 de ayer en UTC ya son hoy: la lista que abre la cifra lo enseña, y la cifra también."""
+    hoy = hoy_peninsular()
+    e.owner.crear(_ECONOMIA)
+    _lic("F-HOY", _ECONOMIA, fecha_limite=f"{hoy - timedelta(days=1)}T23:30:00+00:00")
+    _lic("F-AYER", _ECONOMIA, fecha_limite=f"{hoy - timedelta(days=1)}T12:00:00+00:00")
+
+    ficha = _pedir(e.viewer, organo=_ECONOMIA)
+    [fila] = e.viewer.pedir("GET", "/resumen")["filas"]
+    lista = _pedir(
+        e.viewer, "/licitaciones", solo_abiertas=True, cierre_desde=hoy.isoformat(), q=_ECONOMIA
+    )
+
+    assert [x["id_externo"] for x in lista["items"]] == ["F-HOY"]
+    assert ficha["organos"][0]["abiertas"] == fila["abiertas"] == 1
+    assert [p["fecha"] for p in ficha["plazos"]] == fila["plazos"] == [hoy.isoformat()]
 
 
 def test_un_organo_de_un_cliente_trae_el_cliente_entero(

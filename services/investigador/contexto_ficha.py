@@ -82,7 +82,7 @@ _AVISOS: dict[str, str] = {
     "duracion_desconocida": "cumplen lo demás y no publican cuánto duran",
     "pyme_desconocida": "cumplen lo demás y no publican si su adjudicataria es una pyme",
     "desierta_desconocida": "cumplen lo demás y no consta si quedaron desiertos",
-    "desierta_en_parte": "tienen algún lote desierto y otro adjudicado, y no se cuentan",
+    "desierta_en_parte": "tienen algún lote desierto y otro adjudicado o sin resolver, y no se cuentan",
 }
 
 

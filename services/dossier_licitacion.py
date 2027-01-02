@@ -21,6 +21,7 @@ from services.competitive.competencia_esperada import bloque_ficha, competencia_
 from services.competitive.historial_propio import HistorialPropio, ResumenPropio, historial_propio
 from services.ficha_pdf import BloqueFicha, FichaOportunidad, construir_pdf
 from services.go_no_go import GoNoGoChecklist, checklist_de_licitacion
+from shared.dates import fecha_de_plazo
 from shared.numeric import formatear_euros
 
 log = get_logger(__name__)
@@ -51,7 +52,7 @@ def _bloque_expediente(fila: Mapping[str, object]) -> BloqueFicha:
             ("Identificador", str(fila.get("id_externo"))),
             ("Estado", _texto(fila.get("estado"))),
             importe,
-            ("Fecha límite", _texto(fila.get("fecha_limite"), "sin publicar")[:10]),
+            ("Fecha límite", _texto(fecha_de_plazo(fila.get("fecha_limite")), "sin publicar")),
             ("CPV", _texto(fila.get("cpv"))),
         ],
         procedencia="Publicado por el órgano de contratación.",

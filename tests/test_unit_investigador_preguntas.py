@@ -467,6 +467,10 @@ def test_un_cpv_que_nadie_ha_escrito_se_quita(ia: _Ia) -> None:
         ("licitaciones abiertas de importe menor de 50.000 euros", False),
         ("licitaciones abiertas por contrato menor", True),
         ("licitaciones abiertas, procedimiento abierto simplificado", True),
+        ("licitaciones abiertas supersimplificadas", True),
+        ("licitaciones abiertas del SDA de Madrid", True),
+        ("licitaciones abiertas por concurso de proyectos", True),
+        ("licitaciones abiertas de un concurso de limpieza", False),
         ("contratos dados a dedo", True),
     ],
 )
@@ -577,6 +581,14 @@ def test_un_recuento_no_es_solo_de_las_abiertas(ia: _Ia, frase: str, situacion: 
         ("contratos para pequeñas empresas", None, None),
         ("contratos ganados por empresas que no sean pymes", None, None),
         ("contratos de SAP sin UTE", None, None),
+        ("contratos que no ha ganado ninguna pyme", None, None),
+        ("contratos excepto los adjudicados a una pyme", None, None),
+        ("contratos sin contar los de las pymes", None, None),
+        # Lo que se niega es otra cosa.
+        ("contratos sin prórroga ganados por pymes", None, "pyme"),
+        ("contratos sin IVA ganados por pymes", None, "pyme"),
+        ("contratos adjudicados por menos de 50000 a pymes", None, "pyme"),
+        ("contratos sin subcontratar ganados por una UTE", None, "pyme"),
         ("licitaciones abiertas de pymes", "admite_ofertas", None),
     ],
 )

@@ -16,6 +16,7 @@ from db.repositories.renovaciones import rango_vencimiento_sql
 from db.sql_fragments import (
     abierta_hoy_sql,
     clave_organo_sql,
+    dia_plazo_sql,
     dias_hasta_adjudicar_sql,
     escape_like,
     exclude_duplicados_sql,
@@ -334,11 +335,11 @@ class OrganosMixin:
         """Sus licitaciones abiertas cuyo plazo cierra en los próximos ``meses``, por fecha."""
         sql = (
             "SELECT l.id_externo AS licitacion_id, l.titulo, l.organo_contratacion AS organo, "
-            "       l.importe, substr(l.fecha_limite, 1, 10) AS fecha "
+            f"       l.importe, {dia_plazo_sql('l.fecha_limite')} AS fecha "
             "FROM licitaciones l "
             f"WHERE {_CUENTA_PARA_ORGANOS} AND {organo_normalizado_sql('l')} = ANY(%s) "
             f"  AND {abierta_hoy_sql('l')} "
-            f"  AND substr(l.fecha_limite, 1, 10) {rango_vencimiento_sql()} "
+            f"  AND {dia_plazo_sql('l.fecha_limite')} {rango_vencimiento_sql()} "
             "ORDER BY fecha, l.id_externo"
         )
         with connect_read() as c:

@@ -133,6 +133,14 @@ def test_bloque_expediente_declara_la_base_del_importe():
     assert ("Importe publicado (base desconocida)", "1.210,00 €") in sin_base.filas
 
 
+def test_la_fecha_limite_es_el_dia_peninsular():
+    de_madrugada = _bloque_expediente({"fecha_limite": "2026-09-30T22:30:00+00:00"})
+    sin_plazo = _bloque_expediente({})
+
+    assert ("Fecha límite", "2026-10-01") in de_madrugada.filas
+    assert ("Fecha límite", "sin publicar") in sin_plazo.filas
+
+
 def test_el_dossier_se_genera_como_pdf():
     pdf = construir_pdf(
         FichaOportunidad(
