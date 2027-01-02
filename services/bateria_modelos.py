@@ -242,10 +242,15 @@ def _pesos_inventados(
     puede estar en el pliego como 25 y 15. Lo es el que no está en las páginas que cita y,
     de los demás, los que haya que quitar para no repartir más de 100 puntos.
     """
-    # Leer un bloque y además sus partes tampoco es inventar.
-    encontrados, sobran = _cruzar(oficiales, fact_sheet.sin_totales(criterios))
-    escritos = [peso for peso, c in sobran if _esta_escrito(peso, c, paginas)]
-    inventados = len(sobran) - len(escritos)
+    _, sobran = _cruzar(oficiales, criterios)
+    falsos = {id(c) for peso, c in sobran if not _esta_escrito(peso, c, paginas)}
+    inventados = len(falsos)
+    # Leer un bloque y además todas sus partes tampoco es inventar.
+    # shortcut: si falta alguna, las leídas restan; afinarlo si baja la nota de un buen lector.
+    encontrados, sobran = _cruzar(
+        oficiales, fact_sheet.sin_totales([c for c in criterios if id(c) not in falsos])
+    )
+    escritos = [peso for peso, _ in sobran]
     puntos = sum(encontrados) + sum(escritos)
     for peso in sorted(escritos, reverse=True):
         if puntos <= 100 + TOLERANCIA_PESO:

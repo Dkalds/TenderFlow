@@ -93,7 +93,8 @@ peso de más no costaba nada.
   40 del anuncio puede estar en el pliego como 25 y 15. Es inventado el que no está escrito en
   las páginas que cita y, de los demás, los que hay que quitar para no repartir más de 100
   puntos. Por eso el examen deja fuera los expedientes divididos en lotes, que reparten 100
-  en cada uno. Leer un bloque y además sus partes no es inventar.
+  en cada uno. Leer un bloque y además todas sus partes no es inventar. Si falta alguna, las
+  leídas sí restan: el reparto no cuadra, y en producción tampoco vale.
 - **Al titular en pie solo lo quita uno que le saque más de 5 puntos**, en las dos tareas.
   Cambia el punto 3. Es el mismo margen de la marca de degradado: dos casos de 40 en el
   etiquetado y un peso sin leer en las fichas. Un peso mal leído cuesta dos, el que falta y el

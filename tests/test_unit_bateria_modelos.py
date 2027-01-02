@@ -282,6 +282,7 @@ _PLIEGO = (
         ("60 40", 2),
         ("60 25 15", 1),  # el 40, por partes: está en el pliego y suma 100
         ("60 40 25 15", 2),  # el bloque y sus partes
+        ("60 45 25 15", 0),  # las partes, con un total que no está en el pliego
         ("60 20", 1),  # «veinte puntos», en letra
         ("60 33", 0),  # el pliego no escribe ningún 33
         ("60 40 30", 1),  # el 30 son días: reparte 130
