@@ -276,35 +276,54 @@ def run(*, max_segundos: float = 4200.0) -> Resumen:
     return resumen
 
 
-def _en_uso() -> dict[Tarea, str]:
-    """El modelo de cada tarea: su titular apto o, si no tiene, el configurado."""
-    titulares = {f.tarea: f.modelo for f in repo.listar() if f.titular_desde and f.estado == "apto"}
-    return {t: titulares.get(t) or getattr(settings, ajuste) for t, ajuste in _TAREAS}
+def _en_uso() -> dict[Tarea, str | None]:
+    """El modelo aprobado que hace cada tarea; ``None`` si no hay ninguno."""
+    filas = repo.listar()
+    mejores = {t: modelos_llm.aprobados(f for f in filas if f.tarea == t) for t, _ in _TAREAS}
+    return {t: aptos[0].modelo if aptos else None for t, aptos in mejores.items()}
 
 
-def _avisar_de_cambios(antes: dict[Tarea, str]) -> None:
-    """Un correo al operador si alguna tarea ya no la hace el modelo de ``antes``."""
+def _guardar_avisado(modelos: dict[Tarea, str | None]) -> None:
+    datos: dict[str, object] = {tarea: modelo for tarea, modelo in modelos.items()}
+    registros.registrar(registros.MODELOS_AVISADOS, registros.ULTIMA, ok=True, datos=datos)
+
+
+def _avisar_de_cambios() -> None:
+    """Un correo al operador si una tarea ya no la hace el modelo del último aviso.
+
+    Se compara con lo avisado y no con cómo empezó la pasada: lo que hoy no llegue a
+    salir, porque falla el correo o la pasada se rompe, sale en la siguiente.
+    """
     ahora = _en_uso()
+    avisado = registros.leer(registros.MODELOS_AVISADOS, registros.ULTIMA)
+    if avisado is None:
+        # La primera vez no hay con qué comparar: se cuenta desde lo que hay.
+        _guardar_avisado(ahora)
+        return
+    cambian = [t for t in ahora if ahora[t] != avisado.datos.get(t)]
+    if not cambian:
+        return
     filas = {(f.tarea, f.modelo): f for f in repo.listar()}
 
-    def _con_nota(tarea: Tarea, modelo: str) -> str:
-        f = filas.get((tarea, modelo))
-        if f is None:
-            return f"{modelo} (sin examinar)"
-        return f"{modelo} ({f.motivo or f'{f.estado}, nota del {f.medida or 0:.0%}'})"
-
-    cambian = [t for t, _ in _TAREAS if ahora[t] != antes[t]]
-    if cambian:
-        notify(
-            AlertLevel.WARN,  # Por debajo, el umbral de las alertas no lo deja salir.
-            f"Cambia el modelo de IA: {' y '.join(_NOMBRES[t] for t in cambian)}",
-            "\n".join(
-                f"{_NOMBRES[t].capitalize()}: antes, {_con_nota(t, antes[t])}; "
-                f"ahora, {_con_nota(t, ahora[t])}."
-                for t in cambian
-            )
-            + "\nYa está en uso: no hay que hacer nada.",
+    def _linea(tarea: Tarea) -> str:
+        antes, nuevo = (
+            f"{modelo} ({f.motivo or f'{f.estado}, nota del {f.medida or 0:.0%}'})"
+            if (f := filas.get((tarea, modelo or "")))
+            else modelo
+            for modelo in (avisado.datos.get(tarea), ahora[tarea])
         )
+        return (
+            f"{_NOMBRES[tarea].capitalize()}: antes, {antes or 'ninguno aprobado'}; ahora, "
+            f"{nuevo or 'ninguno aprueba y sigue el configurado o el siguiente que conteste'}."
+        )
+
+    resultado = notify(
+        AlertLevel.WARN,  # Por debajo, el umbral de las alertas no lo deja salir.
+        f"Cambia el modelo de IA: {' y '.join(_NOMBRES[t] for t in cambian)}",
+        "\n".join(map(_linea, cambian)),
+    )
+    if resultado == "enviada":
+        _guardar_avisado(ahora)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -312,12 +331,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-minutos", type=float, default=70.0)
     args = parser.parse_args(argv)
     configure_logging()
-    antes = _en_uso()
-    try:
-        return int(run(max_segundos=args.max_minutos * 60)["avisar"])
-    finally:
-        # También si la pasada se rompe a medias: mañana el cambio ya no se vería.
-        _avisar_de_cambios(antes)
+    _avisar_de_cambios()  # Lo que la pasada anterior no llegó a avisar.
+    avisar = run(max_segundos=args.max_minutos * 60)["avisar"]
+    _avisar_de_cambios()
+    return int(avisar)
 
 
 if __name__ == "__main__":

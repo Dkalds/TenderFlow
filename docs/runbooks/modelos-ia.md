@@ -26,8 +26,10 @@ que el que tuvo antes y si hay dos familias para el consenso.
 | `lento` | aprobó, pero solo sirve como segundo lector del consenso de etiquetado |
 | `descartado` | suspendió, tarda demasiado, no contesta o ya no existe (lo dice `motivo`); se vuelve a probar a la semana, o al día siguiente si la tarea no tiene ninguno apto |
 
-Cuando una pasada deja una tarea con otro modelo, llega un correo a `ALERT_EMAIL_TO` («Cambia el
-modelo de IA: …») con el de antes, el de ahora y por qué. Es solo un aviso: el cambio ya está hecho.
+Cuando una tarea cambia de modelo, llega un correo a `ALERT_EMAIL_TO` («Cambia el modelo de IA: …»)
+con el de antes, el de ahora y por qué. Es solo un aviso: el cambio ya está hecho. Si dice que
+ninguno aprueba, mirar la sección siguiente. Un correo que no sale se reintenta en la pasada del día
+siguiente: lo último avisado está en `registros_mantenimiento`, tipo `modelos_avisados`.
 
 Si no contesta ninguno de los modelos conocidos, el problema es de NVIDIA y no se descarta a nadie.
 
