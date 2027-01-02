@@ -9,6 +9,7 @@
  * la sesión en vez de limitarse a volver atrás.
  */
 
+import { useEffect } from "react";
 import { ShieldCheck } from "lucide-react";
 import { Aviso } from "@/components/console/aviso";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,11 @@ import type { LoginForm } from "../_hooks/use-login-form";
 
 export function MfaForm({ login }: { login: LoginForm }) {
   const { error, loading, mfaCode } = login;
+
+  // Al llegar y tras un código que no vale: el campo se apaga al enviar y suelta el foco.
+  useEffect(() => {
+    if (!loading) document.getElementById("mfa-code")?.focus();
+  }, [loading]);
 
   return (
     <form onSubmit={login.handleVerifyMfa} className="space-y-4">

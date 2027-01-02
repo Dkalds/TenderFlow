@@ -76,6 +76,7 @@ _DOC = {
     "ccaa": "Madrid",
     "tecnologia": "SAP",
     "fecha_publicacion": "2026-01-01",
+    "fecha_limite": "2026-02-01",
 }
 
 
@@ -235,6 +236,9 @@ class TestAskStreaming:
         assert evento["reason"] == "provider_error"
         assert evento["docs"][0]["id_externo"] == "LIC-001"
         assert evento["docs"][0]["titulo"] == "Implantación SAP S/4HANA"
+        # Sin la prosa, de quién es y cuándo cierra es lo que queda para decidir.
+        assert evento["docs"][0]["organo_contratacion"] == "AEAT"
+        assert evento["docs"][0]["fecha_limite"] == "2026-02-01"
         # Los campos internos del retrieval no se filtran al cliente
         assert "_score" not in evento["docs"][0]
         assert "descripcion" not in evento["docs"][0]

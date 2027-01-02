@@ -258,15 +258,12 @@ describe("el resumen de una empresa", () => {
     );
   });
 
-  it("sin identidad en el maestro no promete un análisis: lleva a buscarla", async () => {
+  it("sin identidad en el maestro no promete un análisis ni manda a buscarla donde no está", async () => {
     await abrir();
     fireEvent.click(tabla().getByRole("button", { name: "Gamma Redes" }));
     await titulo("Gamma Redes");
-    expect(resumen().queryByRole("link", { name: "Ver análisis completo" })).not.toBeInTheDocument();
-    expect(resumen().getByRole("link", { name: "Buscarla en Empresas" })).toHaveAttribute(
-      "href",
-      "/competencia?vista=empresas&q=Gamma%20Redes",
-    );
+    expect(resumen().getByText(/aún no está resuelta/)).toBeInTheDocument();
+    expect(resumen().queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("«Comparar» pide la otra, las pone frente a frente y se puede volver", async () => {

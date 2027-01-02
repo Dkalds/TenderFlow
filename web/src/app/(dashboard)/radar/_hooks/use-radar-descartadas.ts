@@ -17,6 +17,10 @@ import { formatNumber } from "@/lib/utils";
  * conservar el triaje.
  */
 
+/** El aviso con «Deshacer» del Radar: a la derecha taparía las acciones del inspector. */
+export const avisar = (titulo: string, opciones: Parameters<typeof toast>[1]) =>
+  toast(titulo, { position: "bottom-left", ...opciones });
+
 export interface ConfirmacionRestaurar {
   abierto: boolean;
   total: number;
@@ -65,7 +69,7 @@ export function useRadarDescartadas(
       sacarDelLote();
     };
     const una = ids.length === 1;
-    toast(`${formatNumber(ids.length)} descartada${una ? "" : "s"} vuelve${una ? "" : "n"} a la bandeja`, {
+    avisar(`${formatNumber(ids.length)} descartada${una ? "" : "s"} vuelve${una ? "" : "n"} a la bandeja`, {
       duration: 8000,
       action: {
         label: "Deshacer",

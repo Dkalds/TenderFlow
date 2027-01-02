@@ -11,6 +11,7 @@ import { EditorCapacidad } from "../empresa/editor-capacidad";
 import { EditorNifs } from "../empresa/editor-nifs";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 vi.mock("@/hooks/use-organization", () => ({ useActiveOrganizationId: () => 7 }));
 
 const referencia = (organo: string, anio: number) => ({

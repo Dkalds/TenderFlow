@@ -84,6 +84,13 @@ def test_cu03_seguir_un_expediente_anotarlo_y_dejar_de_seguirlo(client, api_db):
     assert sesion.delete("/watchlist/items/EXP-SEG-SAP").status_code == 204
     assert sesion.get("/watchlist/items").json()["items"] == []
 
+    # «Deshacer»: la pantalla la vuelve a seguir y le repone la nota.
+    assert sesion.post("/watchlist/items", json={"id_externo": "EXP-SEG-SAP"}).status_code == 201
+    sesion.put("/watchlist/items/EXP-SEG-SAP/nota", json={"nota": "Llamar al cliente"})
+    (repuesto,) = sesion.get("/watchlist/items").json()["items"]
+    assert repuesto["nota"] == "Llamar al cliente"
+    assert repuesto["organo_contratacion"] == item["organo_contratacion"] is not None
+
 
 def test_cu04_regla_de_alerta_de_la_vista_previa_a_los_avisos(client, api_db):
     """CU-04 — probar una regla, guardarla, ver qué casa, afinarla y borrarla."""
@@ -115,10 +122,20 @@ def test_cu04_regla_de_alerta_de_la_vista_previa_a_los_avisos(client, api_db):
     casan = sesion.get(f"/watchlist/rules/{rid}/matches").json()
     assert [m["id_externo"] for m in casan["items"]] == ["EXP-SEG-SAP"]
 
-    # Un expediente nuevo que casa aparece sin tocar la regla.
-    sembrar_licitacion("EXP-SEG-NUEVO", "Evolutivo SAP BW", cpv="72200000", importe=150_000.0)
+    # Un expediente nuevo que casa aparece sin tocar la regla, y aunque se publicara
+    # hace semanas dice cuándo llegó: con eso la pantalla lo marca como nuevo.
+    llegada = "2026-09-25T08:00:00+00:00"
+    sembrar_licitacion(
+        "EXP-SEG-NUEVO",
+        "Evolutivo SAP BW",
+        cpv="72200000",
+        importe=150_000.0,
+        primera_extraccion=llegada,
+    )
     casan = sesion.get(f"/watchlist/rules/{rid}/matches").json()
-    assert {m["id_externo"] for m in casan["items"]} == {"EXP-SEG-SAP", "EXP-SEG-NUEVO"}
+    llegadas = {m["id_externo"]: m["primera_extraccion"] for m in casan["items"]}
+    assert set(llegadas) == {"EXP-SEG-SAP", "EXP-SEG-NUEVO"}
+    assert llegadas["EXP-SEG-NUEVO"] == llegada
 
     assert sesion.delete(f"/watchlist/rules/{rid}").status_code == 200
     assert sesion.get("/watchlist/rules").json()["items"] == []

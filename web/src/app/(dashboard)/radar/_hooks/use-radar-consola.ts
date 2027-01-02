@@ -29,7 +29,7 @@ import { useFilaActiva } from "./use-fila-activa";
 import { type RadarFiltros, useRadarFiltros } from "./use-radar-filtros";
 import { type RadarProximasConsola, useRadarProximas } from "./use-radar-proximas";
 import { useRadarRanking } from "./use-radar-ranking";
-import { type ConfirmacionRestaurar, useRadarDescartadas } from "./use-radar-descartadas";
+import { avisar, type ConfirmacionRestaurar, useRadarDescartadas } from "./use-radar-descartadas";
 
 /** Estado y acciones de la consola del Radar, fuera del árbol de render. */
 
@@ -206,7 +206,7 @@ export function useRadarConsola(): RadarConsola {
         {
           // Tras confirmarse el POST: un «Deshacer» rápido llegaría antes que el alta y se perdería.
           onSuccess: () => {
-            toast(titulo, {
+            avisar(titulo, {
               description: tender.titulo ?? undefined,
               action: { label: "Deshacer", onClick: () => restore(tender.id_externo, opciones?.equipo) },
             });
@@ -217,8 +217,10 @@ export function useRadarConsola(): RadarConsola {
     [dismissTender, restore, explicacionAbierta],
   );
   const dismiss = React.useCallback(
-    (tender: RadarTender, opciones?: OpcionesDescarte) => aplazar(tender, undefined, undefined, opciones),
-    [aplazar],
+    // Con X en «Descartadas», lo pospuesto pasaría a descartado para siempre.
+    (tender: RadarTender, opciones?: OpcionesDescarte) =>
+      dismissed.has(tender.id_externo) ? undefined : aplazar(tender, undefined, undefined, opciones),
+    [aplazar, dismissed],
   );
 
   const { seguir, dejar, alternar } = seguimiento;
@@ -230,7 +232,7 @@ export function useRadarConsola(): RadarConsola {
   const avisarSeguimiento = React.useCallback(
     (tender: RadarTender, ahoraSigue: boolean) => {
       const deshacer = ahoraSigue ? dejar : seguir;
-      toast(ahoraSigue ? "Añadida a seguimiento" : "Dejaste de seguir", {
+      avisar(ahoraSigue ? "Añadida a seguimiento" : "Dejaste de seguir", {
         description: tender.titulo,
         action: { label: "Deshacer", onClick: () => deshacer(tender.id_externo) },
       });

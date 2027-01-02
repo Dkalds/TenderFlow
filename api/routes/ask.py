@@ -81,6 +81,7 @@ _DEGRADED_DOC_FIELDS = (
     "importe",
     "estado",
     "fecha_publicacion",
+    "fecha_limite",
     "url",
 )
 

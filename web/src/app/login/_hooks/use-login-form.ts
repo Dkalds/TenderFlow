@@ -150,7 +150,7 @@ export function useLoginForm() {
       await canjearInvitacion();
       window.location.href = destino();
     } catch (err) {
-      setFallo(fallos.falloDelAcceso(err));
+      setFallo({ ...fallos.falloDelAcceso(err), campo: "password" });
     } finally {
       setLoading(false);
     }
@@ -212,7 +212,7 @@ export function useLoginForm() {
       await canjearInvitacion();
       window.location.href = "/resumen";
     } catch (err) {
-      setFallo(fallos.falloDelAlta(err));
+      setFallo({ ...fallos.falloDelAlta(err), campo: "email" });
     } finally {
       setLoading(false);
     }
@@ -244,8 +244,7 @@ export function useLoginForm() {
     setError(null);
     setLoading(true);
     try {
-      // `apiMutate` adjunta `X-CSRF-Token` y normaliza el error a `ApiError`
-      // con el `detail` RFC-7807.
+      // `apiMutate` adjunta `X-CSRF-Token` y normaliza el error a `ApiError`.
       await apiMutate("POST", "/api/v1/auth/dev-login");
       window.location.href = "/resumen";
     } catch (err) {
@@ -265,6 +264,7 @@ export function useLoginForm() {
     error: fallo?.texto ?? null,
     /** Lo que se ofrece junto al error, si hay algo que hacer con él. */
     errorAccion: (fallo?.accion ?? null) as AccionError | null,
+    errorCampo: fallo?.campo,
     loading,
     invitacion,
     mfaPending,

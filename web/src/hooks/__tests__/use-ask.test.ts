@@ -134,6 +134,67 @@ describe("useChat", () => {
     expect(result.current.messages[1]).toMatchObject({ content: "respuesta", fuentes, degraded });
   });
 
+  it.each([
+    [
+      "salió sin respuesta",
+      () => preguntar.mockResolvedValueOnce(respuesta("", { degraded: { reason: "x", docs: [] } })),
+    ],
+    ["falló", () => preguntar.mockRejectedValueOnce(new ApiError(503, "caída"))],
+  ])("reintentar lo que %s repite la misma pregunta en su sitio, con su alcance", async (_caso, falla) => {
+    preguntar.mockResolvedValue(respuesta("Tres meses."));
+    const { result, send } = montarChat();
+    await send("La primera");
+    falla();
+    await send("¿Qué plazo tiene?", { idsExternos: ["EXP-1"], model: "m" });
+
+    await act(() => result.current.reintentar());
+
+    const [segunda, repetida] = preguntar.mock.calls.slice(1).map(([pedido]) => pedido);
+    expect(repetida).toMatchObject({ question: "¿Qué plazo tiene?", idsExternos: ["EXP-1"], model: "m" });
+    expect(repetida.messages).toEqual(segunda.messages);
+    expect(result.current.error).toBeNull();
+    expect(result.current.messages.map((m) => m.content)).toEqual([
+      "La primera",
+      "Tres meses.",
+      "¿Qué plazo tiene?",
+      "Tres meses.",
+    ]);
+  });
+
+  it("con un resumen regenerado después, reintentar repite la pregunta sin respuesta y no el resumen", async () => {
+    resumirApi.mockResolvedValue(respuesta("Objeto: soporte."));
+    preguntar
+      .mockResolvedValueOnce(respuesta("", { degraded: { reason: "x", docs: [] } }))
+      .mockResolvedValue(respuesta("Tres meses."));
+    const { result, resumir, send } = montarChat();
+    await resumir({ idExterno: "EXP-1", titulo: "Soporte" });
+    await send("¿Qué plazo tiene?");
+    await act(() => result.current.regenerarResumen(1));
+
+    await act(() => result.current.reintentar());
+
+    expect(resumirApi).toHaveBeenCalledTimes(2);
+    expect(result.current.messages.map((m) => m.content)).toEqual([
+      "Resume el expediente «Soporte»",
+      "Objeto: soporte.",
+      "¿Qué plazo tiene?",
+      "Tres meses.",
+    ]);
+  });
+
+  it("reintentar un resumen no repite su pregunta en el hilo", async () => {
+    resumirApi.mockRejectedValueOnce(new ApiError(503, "caída")).mockResolvedValue(respuesta("Objeto: soporte."));
+    const { result, resumir } = montarChat();
+    await resumir({ idExterno: "EXP-1", titulo: "Soporte" });
+
+    await act(() => result.current.reintentar());
+
+    expect(result.current.messages.map((m) => m.content)).toEqual([
+      "Resume el expediente «Soporte»",
+      "Objeto: soporte.",
+    ]);
+  });
+
   it("al fallar guarda el error entero y quita el turno vacío del asistente; reset() lo limpia todo", async () => {
     // Entero, no su mensaje: el hilo saca de él el estado y el `detail` de la API.
     const rechazo = new ApiError(503, "Servicio temporalmente no disponible.", undefined, "POST /api/v1/ask");

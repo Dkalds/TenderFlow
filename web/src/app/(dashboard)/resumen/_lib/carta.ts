@@ -1,4 +1,5 @@
 import type { Curvas } from "@/generated/costa-curvas";
+import { PASO, recorrer, repartir, tramosLibres } from "./recorrido";
 
 /**
  * Dónde va cada cosa en la costa. Función pura: recibe las curvas de cada día,
@@ -35,7 +36,7 @@ export interface MarcaColocada {
   id: string;
   x: number;
   y: number;
-  /** `null`: no cabe el nombre en ningún lado, se queda el punto. */
+  /** `null`: no lleva nombre o no cabe en ningún lado, se queda el punto. */
   lado: Lado | null;
 }
 
@@ -60,17 +61,20 @@ interface Colocacion {
 
 /** Medio lado de una marca con nombre, con su aire. */
 const MEDIA_MARCA = 19;
+/** Medio lado de una sin nombre: lo que hace falta para pulsarla (WCAG 2.5.8). */
+export const MEDIA_SIN_NOMBRE = 12;
+/** Y el de su figura, que es lo que les quita a los puntos. */
+const MEDIA_FIGURA = 7;
+/** Medio lado del sitio de un punto. */
+const MEDIO_PUNTO = 5;
 /** De la marca al rótulo, con el filete que los une. */
 export const SEPARACION_ROTULO = 32;
-const PASO = 4;
 /**
  * De punto a punto: lo cómodo, hasta dónde se aprietan todos los días a la vez y
  * hasta dónde uno solo. De pie hay menos curva: antes que montar los puntos, cada
  * uno pasa a valer por varios cierres.
  */
 const ENTRE_PUNTOS = { ancha: [21, 8, PASO], alta: [14, 11, 8] } as const;
-/** Un hueco más corto dejaría dos puntos sueltos entre rótulos. */
-const TRAMO_MIN = 44;
 /** En la orilla hay sitio: los de hoy se reparten para que se vean uno a uno. */
 const ENTRE_PUNTOS_HOY = 130;
 /** Un rumbo más corto no da para escribir los días encima. */
@@ -79,48 +83,11 @@ const RUMBO_MIN = 110;
 const seTocan = (a: Caja, b: Caja) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 const alrededor = (x: number, y: number, r: number): Caja => ({ x0: x - r, y0: y - r, x1: x + r, y1: y + r });
 
-/** La curva como una fila de puntos cada `PASO` píxeles de recorrido. */
-function recorrer(plana: readonly number[], ex: number, ey: number): [number, number][] {
-  const puntos: [number, number][] = [];
-  let resto = 0;
-  for (let i = 0; i + 3 < plana.length; i += 2) {
-    const [ax, ay, bx, by] = [plana[i] * ex, plana[i + 1] * ey, plana[i + 2] * ex, plana[i + 3] * ey];
-    const largo = Math.hypot(bx - ax, by - ay);
-    for (let s = resto; s < largo; s += PASO) puntos.push([ax + ((bx - ax) * s) / largo, ay + ((by - ay) * s) / largo]);
-    resto = (((resto - largo) % PASO) + PASO) % PASO;
-  }
-  return puntos;
-}
-
 function cajaRotulo(x: number, y: number, lado: Lado, { ancho, alto }: MarcaPorColocar["rotulo"]): Caja {
   if (lado === "abajo")
     return { x0: x - ancho / 2, y0: y + MEDIA_MARCA, x1: x + ancho / 2, y1: y + MEDIA_MARCA + alto };
   const x0 = lado === "der" ? x + SEPARACION_ROTULO : x - SEPARACION_ROTULO - ancho;
   return { x0, y0: y - alto / 2, x1: x0 + ancho, y1: y + alto / 2 };
-}
-
-/** Qué tramos de la curva quedan libres, sin contar los que no dan para una fila. */
-function tramosLibres(libres: readonly boolean[]): boolean[] {
-  const utiles = libres.map(() => false);
-  for (let i = 0, desde = 0; i <= libres.length; i++) {
-    if (libres[i]) continue;
-    if ((i - desde) * PASO >= TRAMO_MIN) utiles.fill(true, desde, i);
-    desde = i + 1;
-  }
-  return utiles;
-}
-
-/** Los `n` sitios libres más cercanos a `centro`, a `cada` píxeles, o `null` si no caben. */
-function repartir(libres: readonly boolean[], centro: number, cada: number, n: number): number[] | null {
-  const paso = cada / PASO;
-  const sitios: number[] = [];
-  for (let k = 0; sitios.length < n; k++) {
-    const [arriba, abajo] = [Math.round(centro - k * paso), Math.round(centro + k * paso)];
-    if (arriba < 0 && abajo >= libres.length) return null;
-    if (libres[arriba]) sitios.push(arriba);
-    if (k > 0 && sitios.length < n && libres[abajo]) sitios.push(abajo);
-  }
-  return sitios;
 }
 
 /** La recta de la orilla más próxima a la marca, sin llegar a pisarla. */
@@ -164,6 +131,7 @@ export function colocar({
   alto,
   ocupado,
   marcas,
+  sueltas = [],
   cierres,
   contar,
 }: {
@@ -174,6 +142,8 @@ export function colocar({
   ocupado: readonly Caja[];
   /** En orden de importancia: la primera elige sitio. */
   marcas: readonly MarcaPorColocar[];
+  /** Cierres con marca y sin nombre, que van entre los puntos de su día. */
+  sueltas?: readonly Pick<MarcaPorColocar, "id" | "dias">[];
   /** Cuántas licitaciones cierran cada día, con nombre o sin él. */
   cierres: ReadonlyMap<number, number>;
   /** La marca hasta la que se cuentan los días que quedan. */
@@ -241,12 +211,12 @@ export function colocar({
 
   const conSitio = new Set(colocadas.map(({ id }) => id));
   const [comodo, minimo, tope] = ENTRE_PUNTOS[tumbada ? "alta" : "ancha"];
-  const dias = [...cierres].flatMap(([dia, total]) => {
+  let dias = [...cierres].flatMap(([dia, total]) => {
     // shortcut: una marca tuya que el ámbito deja fuera también resta un punto ese día, pedir a la API si cada una entra si se nota
     const n = total - marcas.filter((m) => m.esCierre && m.dias === dia && conSitio.has(m.id)).length;
     if (n <= 0 || dia > horizonte) return [];
     const puntos = curva(dia);
-    const huecos = puntos.map(([x, y]) => cabe(alrededor(x, y, 5)));
+    const huecos = puntos.map(([x, y]) => cabe(alrededor(x, y, MEDIO_PUNTO)));
     if (!huecos.includes(true)) return [];
     // Con uno o dos cierres al día, todos a la misma altura dibujarían una recta
     // que no significa nada: cada día se aparta lo suyo (la razón áurea reparte
@@ -264,6 +234,30 @@ export function colocar({
   const entran = ({ libres, centro, n }: (typeof dias)[number], paso: number) =>
     repartir(libres, centro, paso, Math.ceil(n / porPunto));
   while (!dias.every((d) => entran(d, tope))) porPunto += 1;
+
+  // Una suelta va lo más cerca que puede del centro de su día sin obligar a que
+  // los puntos valgan por más; si no hay dónde, se queda contada en ellos.
+  const dedos: Caja[] = [];
+  for (const { id, dias: suyo } of sueltas) {
+    const ideal = largo * (tumbada ? 0.45 : 0.56);
+    const sitio = curva(suyo)
+      .filter(([x, y]) => cabe(alrededor(x, y, MEDIA_SIN_NOMBRE)) && !chocan(alrededor(x, y, MEDIA_SIN_NOMBRE), dedos))
+      .sort((a, b) => Math.abs(a[eje] - ideal) - Math.abs(b[eje] - ideal))
+      .find(([x, y]) => {
+        const figura = alrededor(x, y, MEDIA_FIGURA);
+        const quedan = dias.map((d) => ({
+          ...d,
+          n: d.dia === suyo ? d.n - 1 : d.n,
+          libres: d.libres.map((libre, i) => libre && !seTocan(figura, alrededor(...d.puntos[i], MEDIO_PUNTO))),
+        }));
+        if (!quedan.every((d) => entran(d, tope))) return false;
+        dias = quedan.filter((d) => d.n > 0);
+        return true;
+      });
+    if (!sitio) continue;
+    dedos.push(alrededor(...sitio, MEDIA_SIN_NOMBRE));
+    colocadas.push({ id, x: sitio[0], y: sitio[1], lado: null });
+  }
   const filas = dias.map((d) => {
     const enteros = { ...d, libres: tramosLibres(d.libres) };
     return entran(enteros, tope) ? enteros : d;

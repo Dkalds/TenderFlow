@@ -11,6 +11,7 @@ import { DE_ENTRADA } from "../../_lib/en-plazo/entrada";
 import type { Columna } from "../../_lib/en-plazo/filtros";
 import { NOMBRE_COLUMNA } from "../../_lib/en-plazo/titular";
 import type { Mesa } from "../../_hooks/use-mesa";
+import { noCaben } from "./columnas";
 import { Familias } from "./familias";
 import { FileteMenu } from "./menu-columna";
 
@@ -40,6 +41,7 @@ export function MenuColumnas({ mesa, fijas }: { mesa: Mesa; fijas: boolean }) {
   const { estado, cambiar } = mesa;
   const { columnas, plazo } = estado;
   const deEntrada = DE_ENTRADA[plazo].columnas;
+  const fuera = noCaben(estado);
   const mover = (columna: Columna, hacia: -1 | 1) => {
     const i = columnas.indexOf(columna);
     const nuevas = [...columnas];
@@ -76,6 +78,9 @@ export function MenuColumnas({ mesa, fijas }: { mesa: Mesa; fijas: boolean }) {
         {columnas.map((columna, i) => (
           <li key={columna} className="hover:bg-accent flex items-center gap-1 rounded-md pr-1 pl-2">
             {casilla(columna, true)}
+            {fuera.includes(columna) && (
+              <span className="text-tf-meta text-muted-foreground flex-none lg:hidden">No cabe aquí</span>
+            )}
             <Button
               variant="ghost"
               size="icon-sm"

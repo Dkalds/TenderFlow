@@ -88,6 +88,13 @@ const ORIGENES: Record<string, OrigenFuente> = {
   galicia_rss: { corta: "Galicia", nombre: "Contratos de Galicia" },
 };
 
+/**
+ * Las mismas cinco en una frase, para la web pública: la portada, `/licitaciones` y el
+ * aviso legal nombran estas y solo estas.
+ */
+export const FUENTES_OFICIALES =
+  "la Plataforma de Contratación del Sector Público, la de Cataluña, TED y los canales de Galicia y Euskadi";
+
 /** Para una fuente que existe pero que el frontend todavía no sabe nombrar. */
 const ORIGEN_GENERICO: OrigenFuente = { corta: "Otra", nombre: "Otra plataforma de contratación" };
 

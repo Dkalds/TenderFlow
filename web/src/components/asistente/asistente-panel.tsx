@@ -90,7 +90,7 @@ export function AsistentePanel() {
   const atender = useAsistente((s) => s.atender);
   const quitarExpediente = useAsistente((s) => s.quitarExpediente);
 
-  const { messages, streaming, loading, error, send, resumir, regenerarResumen, stop, reset } = useChat();
+  const { messages, streaming, loading, error, send, resumir, regenerarResumen, reintentar, stop, reset } = useChat();
   const [input, setInput] = React.useState("");
   const inputRef = React.useRef<HTMLInputElement>(null);
 
@@ -121,11 +121,15 @@ export function AsistentePanel() {
     [regenerarResumen, opciones.model],
   );
 
+  const repetir = React.useCallback(() => {
+    void reintentar();
+    // El botón se va con el aviso: el foco pasa a la caja de preguntar.
+    inputRef.current?.focus();
+  }, [reintentar]);
+
   // La pregunta que pidió la entrada que lo abrió (la caja del Investigador).
-  // Se atiende una vez, por su clave:
-  // la referencia lo garantiza también cuando el efecto corre dos veces al
-  // montar (el modo estricto de React en desarrollo), que si no mandaría la
-  // pregunta dos veces.
+  // Se atiende una vez, por su clave: la referencia lo garantiza también cuando el
+  // efecto corre dos veces al montar (el modo estricto de React en desarrollo).
   const atendido = React.useRef(0);
   React.useEffect(() => {
     if (!pedido || pedido.clave === atendido.current) return;
@@ -169,6 +173,7 @@ export function AsistentePanel() {
               loading={loading}
               error={error}
               onRegenerarResumen={regenerar}
+              onReintentar={repetir}
             />
           ) : (
             <div className="space-y-2">

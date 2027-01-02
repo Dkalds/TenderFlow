@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 
-vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn(), dismiss: vi.fn() } }));
 vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn() }));
 
 import { toast } from "@/lib/toast";
@@ -15,7 +15,15 @@ import {
 } from "@/hooks/use-watchlist-items";
 import { conProveedores } from "@/test/proveedores";
 import { crearQueryClientDePrueba } from "@/test/query-client";
-import { apiResponde, callCredentials, cuerpoEnviado, pedidas, respuesta, servir } from "@/test/respuesta-api";
+import {
+  apiResponde,
+  callCredentials,
+  cuerpoEnviado,
+  escrituras,
+  pedidas,
+  respuesta,
+  servir,
+} from "@/test/respuesta-api";
 
 const item = (id: number): WatchlistItem => ({
   id,
@@ -24,6 +32,7 @@ const item = (id: number): WatchlistItem => ({
   organization_id: null,
   visibility: null,
   titulo: `Licitación ${id}`,
+  organo_contratacion: null,
   importe: id * 1000,
   estado: "PUB",
   fecha_publicacion: `2024-01-0${id}`,
@@ -89,6 +98,60 @@ describe("alta y baja optimistas", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(enCache()).toEqual([ITEMS[1]]);
   });
+
+  it.each([200, 500])(
+    "volver a seguir lo que se acaba de quitar repone su nota (la API contesta %i)",
+    async (status) => {
+      let contesta = status;
+      const fetchMock = servir((_url, metodo) => {
+        if (metodo === "DELETE") return respuesta(204);
+        return metodo === "POST"
+          ? respuesta(201, { id: 9, id_externo: "A/1" })
+          : respuesta(contesta, { nota: "Lote 2" });
+      });
+      const { result, enCache } = montar(
+        () => ({ alta: useAddWatchlistItem(), baja: useRemoveWatchlistItem() }),
+        // Sale dos veces: la que comparte alguien del equipo no trae tu nota.
+        [
+          { ...item(2), id_externo: "A/1" },
+          { ...item(1), id_externo: "A/1", nota: "Lote 2" },
+        ],
+      );
+      await act(() => result.current.baja.mutateAsync("A/1"));
+      expect(enCache()).toEqual([]);
+
+      await act(() => result.current.alta.mutateAsync("A/1"));
+      expect(enCache()).toEqual([expect.objectContaining({ id: 9, titulo: "Licitación 1", nota: "Lote 2" })]);
+      expect(escrituras(fetchMock).slice(1)).toEqual([
+        ["POST", "/api/v1/watchlist/items", { id_externo: "A/1" }],
+        ["PUT", "/api/v1/watchlist/items/A%2F1/nota", { nota: "Lote 2" }],
+      ]);
+      if (status === 200) {
+        expect(toast.error).not.toHaveBeenCalled();
+        return;
+      }
+      // Se sigue igualmente, y lo escrito queda a la vista hasta que se guarda: no hay otra copia.
+      const aviso = { description: "Lote 2", duration: Infinity, closeButton: true };
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(expect.any(String), expect.objectContaining(aviso));
+      const { id, action } = vi.mocked(toast.error).mock.lastCall![1] as unknown as {
+        id: string;
+        action: { onClick: (evento: Pick<Event, "preventDefault">) => void };
+      };
+      vi.mocked(toast.dismiss).mockClear();
+      const evento = { preventDefault: vi.fn() };
+      action.onClick(evento);
+      // El aviso no se cierra al pulsar: solo cuando la nota está guardada.
+      await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
+      expect(evento.preventDefault).toHaveBeenCalledOnce();
+      expect(toast.dismiss).not.toHaveBeenCalled();
+
+      contesta = 200;
+      action.onClick(evento);
+      await waitFor(() => expect(toast.dismiss).toHaveBeenCalledExactlyOnceWith(id));
+      expect(escrituras(fetchMock).at(-1)).toEqual(["PUT", "/api/v1/watchlist/items/A%2F1/nota", { nota: "Lote 2" }]);
+      expect(toast.error).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it("varias altas a la vez piden la lista una sola vez, con la última", async () => {
     const fetchMock = servir((_url, metodo) => (metodo === "POST" ? respuesta(201, item(9)) : { items: ITEMS }));

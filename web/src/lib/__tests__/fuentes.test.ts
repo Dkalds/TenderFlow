@@ -1,8 +1,18 @@
+import { createElement } from "react";
+import { render } from "@testing-library/react";
 import { describe, it, expect } from "vitest";
-import { fuenteLinkLabel, fuenteOrigen } from "@/lib/fuentes";
+import { CONTENIDO } from "@/app/(publico)/_content/landing";
+import AvisoLegal from "@/app/(publico)/aviso-legal/page";
+import { FUENTES_OFICIALES, fuenteLinkLabel, fuenteOrigen } from "@/lib/fuentes";
 
 /** Vale para cualquier portal: la etiqueta nunca promete un sitio que no es. */
 const GENERICA = "Ver en la plataforma del comprador";
+
+it("la web pública nombra las mismas fuentes en la portada y en el aviso legal", () => {
+  const { container } = render(createElement(AvisoLegal));
+  expect(container).toHaveTextContent(FUENTES_OFICIALES);
+  expect(CONTENIDO.notaFuentes).toContain(FUENTES_OFICIALES);
+});
 
 describe("fuenteLinkLabel", () => {
   it.each([

@@ -11,6 +11,7 @@
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "@/lib/toast";
+import { AvisoCambiosSinGuardar, type Guardia } from "@/components/aviso-cambios-sin-guardar";
 import { PanelError } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -46,10 +47,12 @@ export function EditorDatos({
   organizationId,
   canManage,
   onGuardado,
+  guardia,
 }: {
   organizationId: number;
   canManage: boolean;
   onGuardado: () => void;
+  guardia?: Guardia;
 }) {
   const { data, isLoading, error, refetch } = useOrganizationSettings(organizationId);
   if (isLoading) return <Skeleton className="h-40 w-full" />;
@@ -69,6 +72,7 @@ export function EditorDatos({
       datos={data.datos_licitador}
       canManage={canManage}
       onGuardado={onGuardado}
+      guardia={guardia}
     />
   );
 }
@@ -78,11 +82,13 @@ function Formulario({
   datos,
   canManage,
   onGuardado,
+  guardia,
 }: {
   organizationId: number;
   datos: DatosLicitador | null | undefined;
   canManage: boolean;
   onGuardado: () => void;
+  guardia?: Guardia;
 }) {
   const guardar = useUpdateOrganizationSettings(organizationId);
   const { register, control, handleSubmit, formState } = useForm<Valores>({
@@ -104,6 +110,7 @@ function Formulario({
 
   return (
     <form onSubmit={onSubmit} className="space-y-3" noValidate>
+      <AvisoCambiosSinGuardar activo={formState.isDirty} guardia={guardia} />
       <div className="grid gap-3 sm:grid-cols-2">
         {CAMPOS.map(({ campo, etiqueta, tipo, ancho }) => (
           <Field

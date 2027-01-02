@@ -48,7 +48,18 @@ interface Mundo {
   /** Lo que ha cambiado en lo que se sigue. */
   cambios?: unknown[];
   organizaciones?: unknown[];
+  pospuestas?: ReturnType<typeof pospuesta>[];
 }
+
+const pospuesta = (id_externo: string, hasta: string, over = {}) => ({
+  id_externo,
+  accion: "posponer",
+  hasta,
+  creado: dentroDe(-8),
+  vigente: new Date(hasta) > new Date(),
+  restaurado_at: null as string | null,
+  ...over,
+});
 
 function montar({
   reglas = [],
@@ -59,8 +70,9 @@ function montar({
   caida,
   cambios = [],
   organizaciones = [],
+  pospuestas = [],
 }: Mundo = {}) {
-  const descartes: string[] = [];
+  const descartes: string[] = pospuestas.filter((d) => d.vigente).map((d) => d.id_externo);
   /** Como la API: lo escrito en las reglas sale en la lista siguiente. */
   const escribir = (metodo: string, ruta: string, cuerpo: Partial<ApiRule>) => {
     const id = Number(/rules\/(\d+)$/.exec(ruta)?.[1]);
@@ -72,7 +84,7 @@ function montar({
     const ruta = url.split("?")[0];
     if (ruta === "/api/v1/radar/dismissals") {
       if (metodo === "POST") descartes.push(JSON.parse(String(init?.body)).id_externo);
-      return { ids: descartes };
+      return { ids: descartes, historial: pospuestas };
     }
     if (ruta.endsWith("/desde-mi-ultima-visita/visto")) cambios = [];
     if (metodo !== "GET") {
@@ -197,7 +209,7 @@ describe("Con reglas", () => {
         2: [licitacion("C", { fecha_publicacion: dentroDe(-40) })],
       },
     });
-    expect(await screen.findByRole("heading", { name: /2 nuevas por mirar\./ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /2 por mirar\./ })).toBeInTheDocument();
     await pulsar("Repasar las 2");
     expect(await mesa()).toHaveFocus();
     expect(await enLaMesa()).toHaveTextContent("Expediente B");
@@ -220,6 +232,62 @@ describe("Con reglas", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "Todo mirado" })).toHaveFocus());
     expect(screen.queryByRole("button", { name: /^Repasar|^Mirarla/ })).toBeNull();
     expect(screen.getByText("No queda nada por revisar")).toBeInTheDocument();
+  });
+
+  it("posponer la quita una semana y pasa a la siguiente", async () => {
+    const api = montar({
+      reglas: [SAP],
+      traen: {
+        1: [licitacion("A"), licitacion("B", { fecha_limite: dentroDe(20) }), licitacion("C")],
+      },
+      pospuestas: [pospuesta("C", dentroDe(3))],
+    });
+    expect(await enLaMesa()).toHaveTextContent("Expediente A");
+    expect(screen.getByText(/1 descartada o pospuesta/)).toBeInTheDocument();
+    fireEvent.click(within(await mesa()).getByRole("button", { name: "Posponer 7 días" }));
+    await waitFor(async () => expect(await enLaMesa()).toHaveTextContent("Expediente B"));
+    expect(escrituras(api)[0][2]).toMatchObject({ id_externo: "A", accion: "posponer", dias: 7 });
+  });
+
+  it("sin margen para volver no se ofrece posponer", async () => {
+    montar({ reglas: [SAP], traen: { 1: [licitacion("A", { fecha_limite: dentroDe(5) })] } });
+    await enLaMesa();
+    expect(within(await mesa()).getByRole("button", { name: "Descartar" })).toBeInTheDocument();
+    expect(within(await mesa()).queryByRole("button", { name: /^Posponer/ })).toBeNull();
+  });
+
+  it("lo pospuesto vuelve a la mesa cuando se cumple su plazo, salvo si se deshizo", async () => {
+    const deAntes = { fecha_publicacion: dentroDe(-40) };
+    montar({
+      reglas: [SAP],
+      traen: { 1: [licitacion("A", deAntes), licitacion("B", deAntes)] },
+      pospuestas: [pospuesta("A", dentroDe(-1)), pospuesta("B", dentroDe(-1), { restaurado_at: dentroDe(-8) })],
+    });
+    expect(await enLaMesa()).toHaveTextContent("Expediente A");
+    expect(within(await mesa()).getByText("Por mirar")).toBeInTheDocument();
+    expect(within(await mesa()).getByText("De vuelta desde")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["posponer", dentroDe(7)],
+    ["descartar", null],
+  ])("deshacer al %s algo que ya había vuelto no lo saca de la mesa", async (accion, hasta) => {
+    // La API escribe la segunda decisión en la fila de la primera, y deshacerla la cierra.
+    const deshecha = { accion, hasta, vigente: false, restaurado_at: dentroDe(0) };
+    montar({
+      reglas: [SAP],
+      traen: { 1: [licitacion("A", { fecha_publicacion: dentroDe(-40) })] },
+      pospuestas: [pospuesta("A", dentroDe(-1), deshecha)],
+    });
+    expect(await enLaMesa()).toHaveTextContent("Expediente A");
+    expect(within(await mesa()).getByText("Por mirar")).toBeInTheDocument();
+  });
+
+  it("lo que llega tarde se pone sobre la mesa, y dice cuándo llegó", async () => {
+    const tarde = { fecha_publicacion: dentroDe(-40), primera_extraccion: dentroDe(-1) };
+    montar({ reglas: [SAP], traen: { 1: [licitacion("A", tarde)] } });
+    expect(await enLaMesa()).toHaveTextContent("Expediente A");
+    expect(within(await mesa()).getByText("Llegada a Outvey")).toBeInTheDocument();
   });
 
   it("sin nada nuevo lo dice, sin felicitar por mirarlo; con una regla a solas, ni eso", async () => {
