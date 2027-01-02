@@ -9,8 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useChat } from "@/hooks/use-ask";
-import { alcanceDelCorpus, useAsistente } from "@/lib/asistente-store";
+import { useAsistente } from "@/lib/asistente-store";
 import { cn } from "@/lib/utils";
+import { alcanceDelCorpus } from "./alcance";
 import { descripcion, marcador, sugerencias } from "./textos";
 
 // El hilo es lo único pesado del asistente: pinta Markdown con react-markdown y

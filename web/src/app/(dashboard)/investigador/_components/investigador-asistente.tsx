@@ -14,10 +14,11 @@
  */
 
 import { X } from "lucide-react";
+import { alcanceDelCorpus } from "@/components/asistente/alcance";
 import { ROTULO_DATO } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import type { OpcionesCorpus } from "@/lib/api-types";
-import { alcanceDelCorpus, MAX_EXPEDIENTES_ASISTENTE } from "@/lib/asistente-store";
+import { MAX_EXPEDIENTES_ASISTENTE } from "@/lib/asistente-store";
 import type { ExpedienteMarcado } from "../_hooks/use-investigador";
 
 interface Props {

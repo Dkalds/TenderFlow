@@ -38,7 +38,7 @@ from __future__ import annotations
 import threading
 from collections.abc import AsyncGenerator, Callable, Generator, Iterator
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Protocol
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
@@ -48,6 +48,7 @@ from api.cupo_busqueda import cupo_de_busqueda, textos_de_ficha
 from api.identidad import id_vigente, resolver_id_externo
 from api.routes._ask_contexto import (
     _contexto_de_la_ficha,
+    _EventoAsk,
     _fuentes_documentos,
     _fuentes_organizacion,
     _huella_contexto,
@@ -138,9 +139,6 @@ def _validate_model(model: str) -> None:
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Modelo '{model}' no disponible. Usa GET /api/v1/ask/models.",
         )
-
-
-type _EventoAsk = dict[str, Any]
 
 
 class _CacheLLM(Protocol):

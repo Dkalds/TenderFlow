@@ -18,6 +18,8 @@ from shared.dto import Ficha
 
 log = get_logger(__name__)
 
+type _EventoAsk = dict[str, Any]
+
 
 def _fuentes_organizacion(question: str, organization_id: int) -> list[dict[str, object]] | None:
     """Evento aditivo ``fuentes_organizacion``: citas de documentos propios (ADR-040).
@@ -85,7 +87,7 @@ def _retrieve_docs(
 
 def _contexto_de_la_ficha(
     ficha: Ficha, question: str, top_k: int
-) -> tuple[list[dict[str, Any]], str, bool]:
+) -> tuple[list[_EventoAsk], str, bool]:
     """Los contratos de una ficha, sus cifras y si la consulta **falló**."""
     from services.investigador.contexto_ficha import contexto_de_ficha
 
