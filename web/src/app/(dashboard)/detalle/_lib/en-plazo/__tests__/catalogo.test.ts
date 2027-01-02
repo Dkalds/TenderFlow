@@ -86,6 +86,8 @@ describe("cada columna", () => {
     const celdas = datos.split(";");
     const celda = (nombre: string) => celdas[cabecera.split(";").indexOf(nombre)];
     expect(celda("Valor estimado (€)")).toBe("1500000");
+    expect(celda("Contratos basados (€)")).toBe("340000");
+    expect(celda("Basados del órgano (€)")).toBe("66640000");
     // Mientras la mediana no valga como cifra, el intervalo: el número suelto no sale del navegador.
     expect(celda("Baja estimada (%)")).toBe("2 a 18");
     expect(celda("Duración (meses)")).toBe("24");
@@ -99,14 +101,20 @@ describe("cada columna", () => {
     expect(celda("Ofertas")).toBe("4");
   });
 
+  it("los contratos basados sin importe también salen", () => {
+    const sinImporte = fila("s", { negocio_enlazado: { contratos: 2, importe: null }, negocio_del_organo: null });
+    const datos = csvDeLista([sinImporte], estadoDeConsulta("cols=basados,basados_organo"), rotulo);
+    expect(datos).toMatch(/;Sin importe \(2\);;s$/);
+  });
+
   it("la baja estimada sale como cifra solo sin intervalo", () => {
     const conCifra = fila("c", { baja_esperada_pct: 12.5 });
     expect(csvDeLista([conCifra], estadoDeConsulta("cols=baja"), rotulo)).toMatch(/;12,5;c$/);
   });
 
-  it("el Score y la baja esperada son de las abiertas; cómo acabó, de las cerradas; con todas, todo", () => {
+  it("el Score, lo esperado y los basados son de las abiertas; cómo acabó, de las cerradas; con todas, todo", () => {
     const solo = (plazo: "abiertas" | "cerradas") => COLUMNAS.filter((c) => !aplica(c, plazo));
-    expect(solo("cerradas")).toEqual(["baja", "esperadas", "score"]);
+    expect(solo("cerradas")).toEqual(["baja", "basados", "basados_organo", "esperadas", "score"]);
     expect(solo("abiertas")).toEqual(["adjudicatario", "adjudicado", "baja_real", "ofertas", "pyme", "adjudicacion"]);
     expect(COLUMNAS.every((c) => aplica(c, "todas"))).toBe(true);
   });
@@ -163,6 +171,8 @@ describe("dicha en el titular", () => {
     ["sin_garantia=5", "sin contar las de garantía definitiva del 5%"],
     ["sin_tramitacion=2", "sin contar las de tramitación urgente"],
     ["importe_max=1500.75", "de hasta 1500,75 €"],
+    ["basados_min=100000", "con contratos basados de 100 mil € o más"],
+    ["basados_organo_min=1000000", "con basados del órgano de 1 M € o más"],
     ["lotes_max=0", "sin lotes"],
     ["lotes_min=1&lotes_max=1", "con 1 lote"],
     ["lotes_min=2", "con 2 lotes o más"],

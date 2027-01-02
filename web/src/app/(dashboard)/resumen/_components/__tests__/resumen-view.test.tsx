@@ -36,7 +36,9 @@ const cierres = (kpis: Partial<Schemas["VencimientosKpis"]> = {}): Schemas["Venc
   desde: "2026-12-31",
   hasta: "2027-01-29",
   total: 40,
-  despues: 63,
+  // Dos sistemas dinámicos siguen vivos después, y uno más acaba antes.
+  despues: 61,
+  abiertas_despues: 63,
   dias: [
     { fecha: "2026-12-31", count: 4, importe: 0 },
     { fecha: "2027-01-08", count: 12, importe: 0 },
@@ -45,7 +47,15 @@ const cierres = (kpis: Partial<Schemas["VencimientosKpis"]> = {}): Schemas["Venc
   ],
   dia_pico: { fecha: "2027-01-20", count: 15, importe: 0 },
   tramo_pico: { desde: "2027-01-08", hasta: "2027-01-12", count: 21 },
-  kpis: { hoy: "2026-12-31", en_plazo: 183, vencen_hoy: 4, vencen_7d: 4, vencen_resto_mes: 4, ...kpis },
+  kpis: {
+    hoy: "2026-12-31",
+    en_plazo: 180,
+    abiertas: 183,
+    vencen_hoy: 4,
+    vencen_7d: 4,
+    vencen_resto_mes: 4,
+    ...kpis,
+  },
 });
 
 const VIGO = {
@@ -344,7 +354,7 @@ describe("lo que dice el mapa", () => {
 
   it("con un solo cierre todo va en singular", async () => {
     const tramo_pico = { desde: "2027-01-08", hasta: "2027-01-08", count: 1 };
-    montar({ [CIERRES]: [200, { ...cierres(), ...el8(1), despues: 1, tramo_pico }] });
+    montar({ [CIERRES]: [200, { ...cierres(), ...el8(1), abiertas_despues: 1, tramo_pico }] });
     expect(await carta()).toHaveAccessibleDescription(/^1 cierra en los próximos 30 días\./);
     expect(boton("1 cierra del 8 de enero")).toBeInTheDocument();
     expect(enlace("1 cierra después del 29 de enero")).toBeInTheDocument();
@@ -389,7 +399,7 @@ describe("lo que dice el mapa", () => {
     );
     const sinMirar = () => [...document.querySelectorAll("[data-ocupa]")].filter((el) => !mirados.includes(el));
     const { promise, resolve } = Promise.withResolvers<void>();
-    const api = montar({ [CIERRES]: [200, { ...cierres(), despues: 0 }] }, "", promise);
+    const api = montar({ [CIERRES]: [200, { ...cierres(), abiertas_despues: 0 }] }, "", promise);
     // Los cierres ya están; el titular, su botón y la ficha esperan a la agenda.
     await screen.findByRole("link", { name: /de 183 en plazo/ });
     resolve();
@@ -518,7 +528,7 @@ it("con pocas en plazo cada una lleva su nombre y su ficha lleva a Licitaciones"
     },
   ];
   montar({
-    [CIERRES]: [200, { ...cierres({ en_plazo: 2, vencen_hoy: 1 }), despues: 0 }],
+    [CIERRES]: [200, { ...cierres({ abiertas: 1, vencen_hoy: 1 }), abiertas_despues: 0 }],
     [RADAR]: [200, { opportunities: [], total_scored: 0 }],
     [LICITACIONES]: [200, { items }],
   });
@@ -543,10 +553,7 @@ it("las cuatro puertas dicen su cifra y a dónde llevan", async () => {
     // Todas las que llegan son calientes y hay más puntuadas: puede haber más.
     [expect.stringMatching(/^2\+ calientes por revisar/), "/radar"],
     [expect.stringMatching(/^3 oportunidades, 1,2.*ponderados/), "/oportunidades"],
-    [
-      expect.stringMatching(/^8 nuevas desde el 30 de diciembre/),
-      "/detalle?solo_abiertas=true&cierre_desde=2026-12-31&fecha_desde=2026-12-30",
-    ],
+    [expect.stringMatching(/^8 nuevas desde el 30 de diciembre/), "/detalle?solo_abiertas=true&fecha_desde=2026-12-30"],
   ]);
   for (const destino of ["Agenda", "Radar", "Oportunidades", "Licitaciones"]) {
     expect(puertas.getByRole("link", { name: new RegExp(`${destino}$`) })).toBeInTheDocument();
@@ -606,7 +613,7 @@ describe("cuando algo falla", () => {
 });
 
 it("con filtros y nada en plazo, «Quitar los filtros» los quita", async () => {
-  const vacio = { ...cierres({ en_plazo: 0, vencen_hoy: 0 }), total: 0, despues: 0, dias: [] };
+  const vacio = { ...cierres({ abiertas: 0, vencen_hoy: 0 }), total: 0, abiertas_despues: 0, dias: [] };
   const api = montar(
     {
       [CIERRES]: [200, { ...vacio, dia_pico: null, tramo_pico: null }],

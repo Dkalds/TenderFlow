@@ -39,6 +39,14 @@ describe("hitosDelExpediente", () => {
     expect(hitos[1]).toMatchObject({ banda: "pasado", plazo: expect.stringMatching(/^Vencida hace/) });
   });
 
+  it("en un SDA lo que pasó es su primera fase, salvo en TED", () => {
+    const sda = { ...completa, fecha_limite: "2026-10-01", sistema_contratacion: "sda" as const };
+    const limite = hitosDelExpediente({ ...sda, fuente: "placsp" }, HOY)[1];
+    expect(limite).toMatchObject({ clave: "limite", etiqueta: "Fin de la primera fase" });
+    expect(limite.plazo).toBeUndefined();
+    expect(hitosDelExpediente({ ...sda, fuente: "ted" }, HOY)[1].plazo).toMatch(/^Vencida hace/);
+  });
+
   it("no estima las fechas que faltan, y con menos de dos reales no hay calendario", () => {
     const sinEjecucion = { ...completa, fecha_inicio: null, fecha_fin: null };
     expect(hitosDelExpediente(sinEjecucion, HOY).map((hito) => hito.clave)).toEqual(["publicacion", "hoy", "limite"]);

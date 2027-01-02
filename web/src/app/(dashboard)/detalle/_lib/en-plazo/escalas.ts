@@ -45,6 +45,8 @@ const CIFRAS: Partial<Record<Magnitud, Cortes>> = {
   con_iva: EUROS,
   valor: EUROS,
   adjudicado: EUROS,
+  basados: EUROS,
+  basados_organo: EUROS,
   baja: {
     cortes: [0, 2, 4, 6, 8, 10, 12, 15, 20, 25, 30, Infinity],
     ejes: [

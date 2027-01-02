@@ -9,8 +9,9 @@ import { BarraPct } from "@/components/console/dibujos";
 import { Panel, PanelTitle } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import type { PursuitMetrics } from "@/hooks/use-pursuits";
-import { etiquetaMotivo, repartoPerdidas, repartoRetiradas } from "@/lib/motivos-perdida";
+import { etiquetaMotivo } from "@/lib/motivos-perdida";
 import { formatNumber } from "@/lib/utils";
+import { repartoPerdidas, repartoRetiradas } from "../../_lib/embudo";
 
 export type CausaCierre = "perdidas" | "retiradas";
 

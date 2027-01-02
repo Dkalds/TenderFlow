@@ -26,6 +26,8 @@ export interface LicitacionDeFila {
   importe?: number | null;
   fecha_limite?: string | null;
   estado?: string | null;
+  /** Un sistema dinámico en el que aún se entra, aunque ya no tenga un plazo que enseñar. */
+  admite_empresas?: boolean;
 }
 
 export function FilaLicitacion({
@@ -69,6 +71,9 @@ export function FilaLicitacion({
             <span aria-hidden="true" className="tf-tnum text-tf-meta text-muted-foreground">
               {plazo.banda === "pasado" && !vencida ? "Venció hoy" : plazoEnFrase(plazo.dias)}
             </span>
+          )}
+          {!plazo && licitacion.admite_empresas && (
+            <span className="text-tf-meta text-muted-foreground">Admite empresas</span>
           )}
           {estado}
         </div>

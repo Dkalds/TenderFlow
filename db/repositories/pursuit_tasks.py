@@ -27,7 +27,6 @@ from db.repositories.pursuits import (
     _LOTE_DEL_PURSUIT_JOIN,
     PursuitRepository,
 )
-from db.sql_fragments import PLAZO_EFECTIVO_SQL
 
 if TYPE_CHECKING:
     from db.connection import _PgConnAdapter
@@ -117,7 +116,7 @@ _AGENDA_TAREAS_SELECT = (
     "CASE WHEN p.lote_numero IS NULL THEN l.titulo "
     "     ELSE COALESCE(l.titulo, p.licitacion_id) || ' · Lote ' || p.lote_numero "
     "END AS titulo, "
-    f"{PLAZO_EFECTIVO_SQL} AS tender_deadline, {_IMPORTE_DEL_PURSUIT_SQL} AS importe_eur, "
+    f"plazo.limite AS tender_deadline, {_IMPORTE_DEL_PURSUIT_SQL} AS importe_eur, "
     "l.organo_contratacion AS organo, l.ccaa, l.tecnologia, l.url, "
     "p.responsible_user_id, u.display_name AS responsible_name, "
     "p.status, p.decision, p.next_action, p.next_action_due, p.version "

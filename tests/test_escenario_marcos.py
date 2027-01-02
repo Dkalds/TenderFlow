@@ -7,9 +7,12 @@ from typing import Any
 
 import pytest
 
+from db.database import connect
 from db.repositories.aggregates import AggregateRepository
+from shared.dates import hoy_peninsular
 from tests.escenarios import abrir_sesion, sembrar_licitacion
 from tests.recorridos import declarar_nif, exigir, sembrar_adjudicacion, sembrar_lote
+from tests.semilla_ficha import duplicado
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
 
@@ -188,6 +191,101 @@ def test_cu36_acuerdo_marco_en_la_ficha(client, api_db):
         if r["licitacion_id"] == MARCO
     ]
     assert del_marco == [("marco", fin)] * 3
+
+
+def _sembrar_organo(organo_id: int, nombre: str) -> None:
+    with connect() as c:
+        c.execute(
+            "INSERT INTO organos (organo_id, nombre_canonico, nombre_normalizado) "
+            "VALUES (%s, %s, %s)",
+            (organo_id, nombre, nombre.lower()),
+        )
+
+
+def test_cu36_en_que_marcos_y_sda_conviene_entrar(client, api_db):
+    """CU-36 — lo que generan los que admiten empresas: lo enlazado y lo del órgano, aparte."""
+    hoy = hoy_peninsular()
+    reciente, antiguo = (str(hoy - timedelta(days=d)) for d in (30, 400))
+    _sembrar_organo(1, "Agencia de Compras")
+    _sembrar_organo(2, "Consorcio")
+    comun = {"organo_id": 1, "sistema_contratacion": "basado_sda", "estado": "RES"}
+
+    def basado(licitacion_id: str, *importes: float | None, fecha: str = reciente, **campos: Any):
+        sembrar_licitacion(
+            licitacion_id, f"Basado {licitacion_id}", fecha_limite=None, **{**comun, **campos}
+        )
+        for i, importe in enumerate(importes):
+            sembrar_adjudicacion(
+                licitacion_id, f"Empresa {i}", importe_adjudicado=importe, fecha_adjudicacion=fecha
+            )
+
+    # Dos SDA del mismo órgano: PLACSP no dice de cuál sale cada basado. El Consorcio no ha
+    # adjudicado ninguno.
+    for ident, organo_id in (("SDA-1", 1), ("SDA-2", 1), ("SDA-NUEVO", 2)):
+        sembrar_licitacion(
+            ident, "SDA de software", organo_id=organo_id, sistema_contratacion="sda"
+        )
+    basado("B-1", 100_000.0)
+    # Una UTE: una fila por empresa, con el importe del contrato en cada una.
+    basado("B-UTE", 50_000.0, 50_000.0, fecha=str(hoy))
+    basado("B-ANTIGUO", 900_000.0, fecha=antiguo)
+    basado("B-ANULADO", 900_000.0, estado="ANUL")
+    basado("B-DE-MARCO", 900_000.0, sistema_contratacion="basado_marco")
+    # Dos adjudicatarios de un expediente sin lotes se suman, y un cero es que no se publicó.
+    basado("B-DOS", 30_000.0, 10_000.0)
+    basado("B-SIN-IMPORTE", 0.0)
+    # Su fuente dice de qué sistema es, aunque ese no esté en la base: no es «del órgano».
+    basado("B-DE-FUERA", 900_000.0, marco_ref="pscp:no-esta")
+    basado("B-DE-FUERA-2", 900_000.0)
+    basado("pscp:b2", 900_000.0, fuente="pscp", marco_ref="pscp:no-esta")
+    duplicado("pscp:b2", "B-DE-FUERA-2", "confirmed")
+    # La PSCP sí enlaza, y la fila que enseña el producto es la de PLACSP.
+    sembrar_licitacion("pscp:sda", "SDA de software", fuente="pscp", sistema_contratacion="sda")
+    duplicado("pscp:sda", "SDA-1", "confirmed")
+    basado("B-ENLAZADO", 20_000.0, importe=0.0)
+    basado("pscp:b", 20_000.0, fuente="pscp", marco_ref="pscp:sda")
+    duplicado("pscp:b", "B-ENLAZADO", "confirmed")
+
+    sesion = abrir_sesion("entrar@example.com", client)
+    org = {"organization_id": sesion.organization_id}
+    del_organo = {"contratos": 4, "importe": 190_000.0}
+    enlazado = {"contratos": 1, "importe": 20_000.0}
+
+    en_plazo = exigir(sesion.get("/licitaciones/en-plazo"))["items"]
+    assert {
+        i["id_externo"]: (i["negocio_enlazado"], i["negocio_del_organo"]) for i in en_plazo
+    } == {
+        "SDA-1": (enlazado, del_organo),
+        "SDA-2": (None, del_organo),
+        # Nada que contar es «sin dato», no cero.
+        "SDA-NUEVO": (None, None),
+    }
+
+    ficha = exigir(sesion.get("/licitaciones/SDA-1/marco", params=org))
+    assert (ficha["negocio_enlazado"], ficha["negocio_del_organo"]) == (enlazado, del_organo)
+    assert [(b["licitacion_id"], b["importe"]) for b in ficha["basados"]] == [("B-ENLAZADO", None)]
+    assert ficha["ultimos_del_organo"] == [
+        {
+            "licitacion_id": ident,
+            "titulo": f"Basado {ident}",
+            "importe_adjudicado": importe,
+            "fecha_adjudicacion": fecha,
+        }
+        for ident, importe, fecha in (
+            ("B-UTE", 50_000.0, str(hoy)),
+            ("B-1", 100_000.0, reciente),
+            ("B-DOS", 40_000.0, reciente),
+            ("B-SIN-IMPORTE", None, reciente),
+        )
+    ]
+    assert ficha["admite_empresas"] is True
+
+    sin_nada = exigir(sesion.get("/licitaciones/SDA-NUEVO/marco", params=org))
+    assert (sin_nada["negocio_del_organo"], sin_nada["ultimos_del_organo"]) == (None, [])
+    # Se ha contado y no hay; sin saber qué órgano es, no se ha podido contar.
+    sembrar_licitacion("SDA-SIN-ORGANO", "SDA", organo_id=None, sistema_contratacion="sda")
+    sin_organo = exigir(sesion.get("/licitaciones/SDA-SIN-ORGANO/marco", params=org))
+    assert (sin_nada["sin_organo"], sin_organo["sin_organo"]) == (False, True)
 
 
 def test_el_radar_solo_descarta_con_la_lista_de_un_acuerdo_marco(api_db):

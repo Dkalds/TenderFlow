@@ -30,6 +30,8 @@ const ATAJOS: Readonly<Record<Magnitud, Atajos | ((hoy: number, plazo: Plazo) =>
   con_iva: EUROS,
   valor: EUROS,
   adjudicado: EUROS,
+  basados: EUROS,
+  basados_organo: EUROS,
   baja: [
     ["Hasta 5%", [null, 5]],
     ["Hasta 10%", [null, 10]],

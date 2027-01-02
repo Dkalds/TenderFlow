@@ -80,6 +80,8 @@ export interface EntradaMagnitud extends EntradaComun {
   lee: (lic: Licitacion) => number | string | null | undefined;
   /** «2 a 18»: en su celda y en el fichero, en vez de la cifra, cuando suelta diría más de lo que se sabe. */
   intervalo?: (lic: Licitacion) => string | null;
+  /** Lo que va en el fichero sin la cifra, cuando dejarlo vacío callaría algo. */
+  sinCifra?: (lic: Licitacion) => string | null;
   unidad: Unidad;
   /** Lo que la une a la frase del titular. */
   union: string;

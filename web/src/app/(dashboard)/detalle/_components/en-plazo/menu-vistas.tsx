@@ -17,7 +17,7 @@ import { FileteMenu, OpcionMenu } from "./menu-columna";
  * las de antes, que solo traían el ámbito, se abren igual.
  */
 export function MenuVistas({ mesa }: { mesa: Mesa }) {
-  const { estado, comunidadDe, cambiar, filtrar, cerrar } = mesa;
+  const { estado, comunidadDe, cambiar, cerrar } = mesa;
   const rapidas = useVistasRapidas(mesa);
   const { data: guardadas = [], isLoading } = useSavedViews();
   const guardar = useSaveView();
@@ -42,7 +42,7 @@ export function MenuVistas({ mesa }: { mesa: Mesa }) {
           detalle={n != null && <span className="tf-tnum text-tf-meta text-muted-foreground">{formatNumber(n)}</span>}
           onClick={() => {
             cerrar();
-            filtrar(deja);
+            cambiar(deja);
           }}
         >
           {rapida}

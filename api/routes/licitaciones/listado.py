@@ -44,6 +44,7 @@ from api.tenancy import exigir_lectura_del_tablero, resolve_organization_ctx
 from db.repositories.licitaciones import LicitacionResumenRow
 from observability.logging import get_logger
 from services.licitaciones import total_del_listado
+from shared.dates import hoy_peninsular
 from shared.dto import (
     MAX_PAGE_LIMIT,
     CursorPaginatedResponseWithTotal,
@@ -501,6 +502,7 @@ class IdsDelListado(BaseModel):
     responses={401: {"description": "API key inválida"}},
 )
 async def list_ids(
+    en_plazo: bool = Query(False, description="Sólo las que da `/licitaciones/en-plazo`"),
     filtros: FiltrosLicitacion = Depends(_filtros_cursor),
     _ctx: Principal = Depends(require_any_auth),
 ) -> IdsDelListado:
@@ -509,7 +511,8 @@ async def list_ids(
     Para quien ya tiene las licitaciones y solo pregunta cuáles casan con un texto o una
     etiqueta.
     """
-    return IdsDelListado(ids=await run_db(_lic_repo.ids_del_listado, filtros))
+    dia = hoy_peninsular() if en_plazo else None
+    return IdsDelListado(ids=await run_db(_lic_repo.ids_del_listado, filtros, en_plazo=dia))
 
 
 # ── /licitaciones/search (POST — búsqueda avanzada) ──────────────────────

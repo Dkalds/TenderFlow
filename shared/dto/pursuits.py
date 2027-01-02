@@ -386,6 +386,9 @@ class PursuitSummary(BaseModel):
     lote_titulo: str | None = None
     tender_title: str | None = None
     tender_deadline: PgDateTime | None = None
+    #: Campo ADITIVO. Es un sistema dinámico que sigue vivo: se puede entrar mientras dure, y
+    #: `tender_deadline` es `None` desde que pasa el plazo de su primera fase.
+    admite_empresas: bool = False
     #: Campo ADITIVO (F4.4). El órgano de la licitación, que es de donde sale
     #: `expected_award`: sin él la consola no puede explicar por qué la fecha
     #: prevista es esa ni enlazar a la cuenta.

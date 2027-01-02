@@ -7,8 +7,9 @@ import { SeguirBoton } from "@/components/seguir-boton";
 import { Pista } from "@/components/ui/pista";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { estaCerrada } from "@/lib/estados";
-import { cn, formatCurrency, formatFechaExpediente } from "@/lib/utils";
+import { cn, EMPTY, formatCurrency, formatFechaExpediente } from "@/lib/utils";
 import { MAGNITUD } from "../../_lib/en-plazo/catalogo";
+import { SIN_CIFRA, SIN_IMPORTE, type Licitacion } from "../../_lib/en-plazo/columna";
 import {
   esDimension,
   SIN_DATO,
@@ -17,7 +18,7 @@ import {
   type Fila,
   type Magnitud,
 } from "../../_lib/en-plazo/filtros";
-import type { RotuloValor } from "../../_lib/en-plazo/orden";
+import { cuantas, type RotuloValor } from "../../_lib/en-plazo/orden";
 import { cifra } from "../../_lib/en-plazo/titular";
 import type { Mesa } from "../../_hooks/use-mesa";
 import { DiasPlazo } from "../dias-plazo";
@@ -204,13 +205,39 @@ function Medida({ fila, m }: { fila: Fila; m: Magnitud }) {
   );
 }
 
+/** Lo adjudicado en contratos basados y cuántos son: que no publiquen importe no quita que los haya. */
+function Negocio({
+  negocio,
+  compacta,
+  falta,
+}: {
+  negocio: Licitacion["negocio_enlazado"];
+  compacta: boolean;
+  falta: boolean;
+}) {
+  // «Sin dato» es que la fuente no lo da. Si no se ha podido contar, lo dice el aviso de arriba, y
+  // en las que ya no están en plazo no se cuenta: llegan sin el campo.
+  if (!negocio) {
+    return <span className="text-muted-foreground">{falta || negocio === undefined ? EMPTY : SIN_CIFRA}</span>;
+  }
+  return (
+    <>
+      <span className="font-semibold">{negocio.importe == null ? SIN_IMPORTE : formatCurrency(negocio.importe)}</span>
+      <span className={cn("text-muted-foreground text-tf-meta", compacta ? "ml-2" : "block")}>
+        {cuantas(negocio.contratos, "contrato", "contratos")}
+      </span>
+    </>
+  );
+}
+
 /** El contenido de una celda, según su columna. */
 export function Celda({
   fila,
   columna,
   compacta,
+  sinNegocio,
   ...util
-}: Herramientas & { fila: Fila; columna: Columna; compacta: boolean }) {
+}: Herramientas & { fila: Fila; columna: Columna; compacta: boolean; sinNegocio: boolean }) {
   switch (columna) {
     case "tecnologia":
       return <Tecnologias fila={fila} compacta={compacta} {...util} />;
@@ -221,6 +248,10 @@ export function Celda({
       return <Plazo fila={fila} compacta={compacta} />;
     case "score":
       return <Puntuacion fila={fila} />;
+    case "basados":
+      return <Negocio negocio={fila.lic.negocio_enlazado} compacta={compacta} falta={sinNegocio} />;
+    case "basados_organo":
+      return <Negocio negocio={fila.lic.negocio_del_organo} compacta={compacta} falta={sinNegocio} />;
     case "estado":
       return <Estado fila={fila} />;
     default:

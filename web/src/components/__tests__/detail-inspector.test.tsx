@@ -238,6 +238,21 @@ describe("DetailInspector", () => {
     expect(screen.getByText(rotulo)).toBeInTheDocument();
   });
 
+  it("un SDA con la primera fase vencida no dice «vencida» si aún se puede entrar", async () => {
+    const vencida = new Date(Date.now() - 20 * 86_400_000).toISOString();
+    const otras = fetchWithAuth.getMockImplementation()!;
+    fetchWithAuth.mockImplementation((url: string) =>
+      url.includes("/marco") ? Promise.resolve({ admite_empresas: true }) : otras(url),
+    );
+    pintar({ sistema_contratacion: "sda", fecha_limite: vencida });
+    expect(await screen.findByText("Sigue admitiendo empresas")).toBeInTheDocument();
+    expect(screen.queryByText(/^Vencida/)).not.toBeInTheDocument();
+    cleanup();
+
+    pintar({ sistema_contratacion: "marco", fecha_limite: vencida });
+    expect(screen.getByText(/^Vencida/)).toBeInTheDocument();
+  });
+
   it("la cuarta cifra son las ofertas esperadas, y sin puntuación no hay cota", async () => {
     pintar();
     expect(await screen.findByText("~4")).toBeInTheDocument();

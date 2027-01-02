@@ -48,6 +48,7 @@ export const FilaEnPlazo = memo(function FilaEnPlazo({
   columnas,
   fuera,
   compacta,
+  sinNegocio,
   abierta,
   marcada,
   cursor,
@@ -60,6 +61,8 @@ export const FilaEnPlazo = memo(function FilaEnPlazo({
   columnas: readonly Columna[];
   fuera: readonly Columna[];
   compacta: boolean;
+  /** No se han podido contar los contratos basados. */
+  sinNegocio: boolean;
   onEnfocar: (indice: number) => void;
 }) {
   const { lic, id } = fila;
@@ -178,7 +181,7 @@ export const FilaEnPlazo = memo(function FilaEnPlazo({
             fuera.includes(columna) && "max-lg:hidden",
           )}
         >
-          <Celda fila={fila} columna={columna} compacta={compacta} {...util} />
+          <Celda fila={fila} columna={columna} compacta={compacta} sinNegocio={sinNegocio} {...util} />
         </td>
       ))}
     </tr>

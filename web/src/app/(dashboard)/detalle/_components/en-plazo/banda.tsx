@@ -38,7 +38,7 @@ function ElegirPlazo({ mesa: { estado, filtrar }, className }: { mesa: Mesa; cla
  * lado o en una tableta, las fijas se quedan en el menú: el sitio es para el titular y la tabla.
  */
 function Vistas({ mesa }: { mesa: Mesa }) {
-  const { filtrar, abrir } = mesa;
+  const { cambiar, abrir } = mesa;
   const rapidas = useVistasRapidas(mesa);
   const boton = useRef<HTMLButtonElement>(null);
   // La paleta de comandos también las abre («Vistas guardadas»), desde cualquier pantalla.
@@ -66,7 +66,7 @@ function Vistas({ mesa }: { mesa: Mesa }) {
               size="sm"
               className="max-md:h-11 md:h-8"
               aria-pressed={puesta}
-              onClick={() => filtrar(deja)}
+              onClick={() => cambiar(deja)}
             >
               <Icono aria-hidden="true" />
               {nombre}

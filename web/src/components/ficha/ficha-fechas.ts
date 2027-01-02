@@ -74,7 +74,10 @@ const ETIQUETAS: Record<Exclude<ClaveHito, "hoy">, string> = {
 };
 
 export type FechasDelExpediente = Partial<
-  Pick<LicitacionDetail, "fecha_publicacion" | "fecha_limite" | "fecha_inicio" | "fecha_fin">
+  Pick<
+    LicitacionDetail,
+    "fecha_publicacion" | "fecha_limite" | "fecha_inicio" | "fecha_fin" | "sistema_contratacion" | "fuente"
+  >
 >;
 
 /** Las fechas que el expediente publica, sin «hoy» ni orden: una que falta no se estima. */
@@ -92,7 +95,11 @@ export function fechasPublicadas(licitacion: FechasDelExpediente, ahora: Date = 
     const hito: Hito = { clave, etiqueta: ETIQUETAS[clave], fecha, pasado: fecha.getTime() <= ahora.getTime() };
     if (clave === "limite") {
       const plazo = plazoVisual(valor, ahora.getTime());
-      if (plazo) {
+      // En un SDA se entra mientras dura: «Vencida» diría que ya no. TED sí da su plazo de solicitudes.
+      const primeraFase = licitacion.sistema_contratacion === "sda" && licitacion.fuente !== "ted";
+      if (primeraFase && plazo?.banda === "pasado") {
+        hito.etiqueta = "Fin de la primera fase";
+      } else if (plazo) {
         hito.banda = plazo.banda;
         hito.plazo = plazo.texto;
       }

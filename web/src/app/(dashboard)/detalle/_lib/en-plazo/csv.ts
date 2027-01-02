@@ -19,12 +19,12 @@ function columnaCsv(columna: Columna, rotulo: RotuloValor): ColumnaCsv<Fila> {
         valores[columna].flatMap((valor) => (valor === SIN_DATO ? [] : rotulo(columna, valor))).join(" · "),
     ];
   }
-  const { lee, intervalo, unidad } = MAGNITUD[columna];
+  const { lee, intervalo, sinCifra, unidad } = MAGNITUD[columna];
   return [
     `${nombre}${EN_LA_CABECERA[unidad] ?? ""}`,
     ({ lic }) => {
       const leida = lee(lic);
-      return intervalo?.(lic) ?? (typeof leida === "string" ? fechaCsv(leida) : leida);
+      return intervalo?.(lic) ?? (typeof leida === "string" ? fechaCsv(leida) : (leida ?? sinCifra?.(lic)));
     },
   ];
 }

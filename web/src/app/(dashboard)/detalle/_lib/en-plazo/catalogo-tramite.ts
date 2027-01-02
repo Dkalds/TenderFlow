@@ -2,7 +2,11 @@
 import { estadoLabel } from "@/lib/estados";
 import { fuenteOrigen } from "@/lib/fuentes";
 import { ETIQUETA_SISTEMA } from "@/lib/sistema-contratacion";
-import { deCodice, deTabla, SIN_CIFRA, SIN_FECHA, type EntradaColumna } from "./columna";
+import { deCodice, deTabla, SIN_CIFRA, SIN_FECHA, SIN_IMPORTE, type EntradaColumna, type Licitacion } from "./columna";
+
+/** «Sin importe (2)»: los hay, aunque ninguno publique por cuánto se adjudicó. */
+const cuantosSinImporte = (negocio: Licitacion["negocio_enlazado"]) =>
+  negocio ? `${SIN_IMPORTE} (${negocio.contratos})` : null;
 
 export const TRAMITE = {
   procedimiento: {
@@ -54,6 +58,35 @@ export const TRAMITE = {
       si: ["con fondos europeos", "sin fondos europeos"],
       no: ["sin fondos europeos", "con fondos europeos"],
     },
+  },
+  basados: {
+    clase: "tramo",
+    nombre: "Contratos basados",
+    familia: "como",
+    solo: "abiertas",
+    ancho: "w-48",
+    ayuda: "Lo adjudicado en 12 meses en los contratos que la fuente enlaza con el acuerdo marco o SDA.",
+    lee: (lic) => lic.negocio_enlazado?.importe,
+    sinCifra: (lic) => cuantosSinImporte(lic.negocio_enlazado),
+    unidad: "euros",
+    union: "con contratos basados de",
+    vacio: SIN_CIFRA,
+    desc: true,
+  },
+  basados_organo: {
+    clase: "tramo",
+    nombre: "Basados del órgano",
+    familia: "como",
+    solo: "abiertas",
+    ancho: "w-48",
+    ayuda:
+      "Lo adjudicado en 12 meses por el órgano en contratos basados en sistemas del mismo tipo. La fuente no dice de qué acuerdo marco o SDA sale cada uno.",
+    lee: (lic) => lic.negocio_del_organo?.importe,
+    sinCifra: (lic) => cuantosSinImporte(lic.negocio_del_organo),
+    unidad: "euros",
+    union: "con basados del órgano de",
+    vacio: SIN_CIFRA,
+    desc: true,
   },
   lotes: {
     clase: "tramo",

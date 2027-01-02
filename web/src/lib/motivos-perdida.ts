@@ -62,35 +62,6 @@ export function etiquetaMotivo(codigo: string): string {
   return [...MOTIVOS_PERDIDA, ...MOTIVOS_RETIRADA].find((motivo) => motivo.codigo === codigo)?.etiqueta ?? codigo;
 }
 
-export function esMotivoPerdida(valor: string): valor is MotivoPerdida {
-  return MOTIVOS_PERDIDA.some((motivo) => motivo.codigo === valor);
-}
-
-/**
- * Error de validación del cierre, o `null` si se puede guardar.
- *
- * Replica en cliente la regla del backend (`lost` sin código → 422) para que
- * el aviso llegue antes de pulsar Guardar, y añade la de D37 que el backend no
- * comprueba: «otro» va **con texto**, porque un «otro» sin explicación es un
- * cierre sin motivo con otra etiqueta.
- */
-export function errorDeCierre(outcome: string, codigo: string | null | undefined, nota: string): string | null {
-  if (outcome !== "lost") return null;
-  if (!codigo) return "Elige el motivo de la pérdida: es obligatorio al cerrar como perdida.";
-  if (codigo === "otro" && !nota.trim()) {
-    return "Con «Otro», explica el motivo en la nota de cierre.";
-  }
-  return null;
-}
-
-/**
- * Cierre anterior a F3.1 que se puede completar: perdida y sin código. La UI
- * lo ofrece en vez de dejarlo contado para siempre como `sin_codificar`.
- */
-export function pideCodificar(pursuit: { outcome: string; outcome_reason_code?: string | null }): boolean {
-  return pursuit.outcome === "lost" && !pursuit.outcome_reason_code;
-}
-
 /**
  * Las pérdidas de verdad: `pursuits_lost` es el recuento de cierres con ese
  * resultado y lleva dentro las desiertas y anuladas, que no ganó nadie y que
@@ -98,27 +69,4 @@ export function pideCodificar(pursuit: { outcome: string; outcome_reason_code?: 
  */
 export function perdidasAnteOtro(metrics: Pick<PursuitMetrics, "pursuits_lost" | "pursuits_desiertas">): number {
   return metrics.pursuits_lost - metrics.pursuits_desiertas;
-}
-
-export type RepartoPerdidas =
-  | { estado: "publicable"; filas: NonNullable<PursuitMetrics["perdidas_por_motivo"]> }
-  | { estado: "insuficiente"; perdidas: number; minimo: number };
-
-/**
- * El reparto tal como se puede pintar. El mínimo lo aplica el backend —por
- * debajo devuelve la lista vacía—; aquí sólo se distingue «vacío porque no
- * llega» de «hay reparto», para decir cuántas faltan en vez de un hueco mudo.
- */
-export function repartoPerdidas(metrics: PursuitMetrics): RepartoPerdidas {
-  return reparto(metrics.perdidas_por_motivo, perdidasAnteOtro(metrics), metrics.perdidas_n_minimo);
-}
-
-/** Lo mismo para las retiradas, con el mismo mínimo. */
-export function repartoRetiradas(metrics: PursuitMetrics): RepartoPerdidas {
-  const retiradas = metrics.oportunidades_por_estado?.find((estado) => estado.estado === "withdrawn")?.n ?? 0;
-  return reparto(metrics.retiradas_por_motivo, retiradas, metrics.perdidas_n_minimo);
-}
-
-function reparto(filas: PursuitMetrics["perdidas_por_motivo"] = [], perdidas: number, minimo: number): RepartoPerdidas {
-  return filas.length > 0 ? { estado: "publicable", filas } : { estado: "insuficiente", perdidas, minimo };
 }

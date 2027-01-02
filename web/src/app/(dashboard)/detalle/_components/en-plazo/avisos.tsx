@@ -123,6 +123,7 @@ export function AvisosEnPlazo({ mesa }: { mesa: Mesa }) {
             {[
               mesa.faltan.includes("score") && "calcular el Score",
               mesa.faltan.includes("pliegos") && "leer los pliegos",
+              mesa.faltan.includes("basados") && "contar los contratos basados",
             ]
               .filter(Boolean)
               .join(" ni ")}

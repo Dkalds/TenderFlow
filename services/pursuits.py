@@ -229,6 +229,9 @@ def _adjudicacion_detectada(
     con los de los adjudicatarios publicados. Propone y no cierra: lo que se
     persiste sigue siendo lo que confirma una persona.
     """
+    # En un SDA vivo son las empresas que ya entraron: ni el resultado de esta ni qué recurrir.
+    if row.get("admite_empresas"):
+        return None
     licitacion_id = str(row["licitacion_id"])
     lote = row.get("lote_numero")
     filas = [
@@ -326,7 +329,7 @@ def _detalle(row: PursuitRow, organization_id: int, pursuit_id: int) -> PursuitD
             if row.get("lote_numero") and row["status"] not in _ESTADOS_TERMINALES
             else None,
             "recurso_adjudicacion": recurso_de(row, eventos, _primera_adjudicacion(adjudicacion))
-            if perdida
+            if perdida and not row.get("admite_empresas")
             else None,
         }
     )
