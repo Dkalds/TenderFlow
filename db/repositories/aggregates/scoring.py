@@ -18,6 +18,7 @@ from db.repositories.tecnologia_pliego import SENTINELS
 from db.sql_fragments import (
     TECHNOLOGY_OBSERVED_SQL,
     columna_nucleo_sql,
+    con_concurrencia_sql,
     exclude_duplicados_presentacion_sql,
     exclude_duplicados_sql,
     fecha_valida_sql,
@@ -275,6 +276,12 @@ class ScoringMixin:
         f" AND {exclude_duplicados_sql('a.licitacion_id')} "
         "GROUP BY a.licitacion_id"
     )
+    # Un ``EXISTS`` por la PK y no una condición sobre ``l``: ``procedimiento`` no está
+    # en ``idx_lic_universo_cpv``, y el join dejaría de resolverse solo con el índice.
+    _CON_CONCURRENCIA = (
+        "EXISTS (SELECT 1 FROM licitaciones n WHERE n.id_externo = sub.licitacion_id "
+        f"AND {con_concurrencia_sql('n')})"
+    )
 
     def competencia_ofertas_por_cpv4(
         self, *, cutoff_iso: str, conn: _PgConnAdapter | None = None
@@ -311,6 +318,7 @@ class ScoringMixin:
             f"WHERE {TECHNOLOGY_OBSERVED_SQL} "
             "  AND l.cpv IS NOT NULL "
             "  AND length(l.cpv) >= 4 "
+            f" AND {self._CON_CONCURRENCIA} "
             "GROUP BY cpv4 "
             "HAVING COUNT(*) >= 3"
         )
@@ -322,7 +330,7 @@ class ScoringMixin:
             "SELECT AVG(sub.max_ofertas) AS media_global "
             f"FROM ({self._COMPETENCIA_SUB}) sub "
             "JOIN licitaciones l ON l.id_externo = sub.licitacion_id "
-            f"WHERE {TECHNOLOGY_OBSERVED_SQL}"
+            f"WHERE {TECHNOLOGY_OBSERVED_SQL} AND {self._CON_CONCURRENCIA}"
         )
         with _lectura(conn) as c:
             rows = rows_to_dicts(c.execute(por_cpv4, [cutoff_iso]))

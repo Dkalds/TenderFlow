@@ -40,6 +40,19 @@ from shared.dto import OrganizationSettings
         ("SAP en plazo", {"tecnologia": "SAP", "plazo_min_dias": 0}),
         # No son una exclusión: lo primero ya lo hace una regla y lo otro es un procedimiento.
         ("SAP sin adjudicar", {"tecnologia": "SAP"}),
+        ("licitaciones con poca competencia", {"max_ofertas_esperadas": 2}),
+        (
+            "SAP en Cataluña con una o dos ofertas",
+            {"tecnologia": "SAP", "ccaa": "Cataluña", "max_ofertas_esperadas": 2},
+        ),
+        ("SAP sin competencia", {"tecnologia": "SAP", "max_ofertas_esperadas": 1}),
+        (
+            "SAP de más de 100K con menos de 4 licitadores",
+            {"tecnologia": "SAP", "min_importe": 100_000.0, "max_ofertas_esperadas": 3},
+        ),
+        ("SAP máximo 3 ofertas esperadas", {"tecnologia": "SAP", "max_ofertas_esperadas": 3}),
+        # La palabra sola no es el criterio.
+        ("defensa de la competencia", {"keyword": "defensa competencia"}),
     ],
 )
 def test_la_frase_se_lee_como_criterios(frase: str, criterios: dict[str, object]) -> None:

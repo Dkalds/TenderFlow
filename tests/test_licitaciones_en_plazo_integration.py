@@ -183,6 +183,7 @@ def test_trae_las_columnas_de_las_otras_tablas(sesion: Sesion) -> None:
             "updated_at, ministerio, sector) VALUES ('dir3:E0', 'Dirección', '{}', '{}', "
             "'placsp', '2026-12-01', 'Ministerio de Defensa', 'defensa')"
         )
+        c.execute("INSERT INTO ofertas_esperadas VALUES ('COMPLETA', 2, '{}')")
         sembrar_prediccion(c, "COMPLETA", p50=0.1234)
         sembrar_prediccion(c, "COMPLETA", p50=0.9, lote_numero="1")
 
@@ -206,6 +207,7 @@ def test_trae_las_columnas_de_las_otras_tablas(sesion: Sesion) -> None:
         "garantia_definitiva_pct": 5.0,
         # La del contrato, no la de un lote.
         "baja_esperada_pct": 12.3,
+        "ofertas_esperadas": 2,
         "ministerio": "Ministerio de Defensa",
         "sector": "defensa",
         "pliegos": "leidos",
@@ -232,6 +234,7 @@ def test_lo_que_no_se_publico_no_se_rellena(sesion: Sesion) -> None:
         "peso_precio_pct",
         "garantia_definitiva_pct",
         "baja_esperada_pct",
+        "ofertas_esperadas",
         "ministerio",
         "sector",
         "sistema_contratacion",

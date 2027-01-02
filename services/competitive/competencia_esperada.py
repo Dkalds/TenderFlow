@@ -12,7 +12,10 @@ segmento del propio expediente, las tres preguntas que se vienen a hacer:
    ``competencia`` del score (mismo universo, misma ventana de
    :data:`VENTANA_COMPETENCIA_MESES`, misma definición por expediente): la
    barra del Radar y este bloque no pueden contradecirse. Si el órgano tiene
-   muestra propia en ese CPV, se afina con ella.
+   muestra propia en ese CPV, se afina con ella. Sin muestra no se estima, y un
+   negociado sin publicidad ni cuenta en la media ni tiene estimación. Lo que está
+   en plazo se deja calculado (:func:`recalcular_ofertas_esperadas`), y de ahí la
+   leen esta ficha, el filtro de Licitaciones y las reglas de Mi Watchlist.
 2. **¿Quién lo tiene hoy?** (:class:`Incumbente`). El predecesor de C1.3
    —mismo órgano, mismo CPV-4, anterior y con objeto parecido—, que la API
    servía desde `/similares` sin que ninguna pantalla lo pidiera. Si no hay
@@ -40,8 +43,8 @@ Reglas
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-from typing import Any, Literal, SupportsFloat
+from datetime import UTC, datetime, timedelta
+from typing import Literal, SupportsFloat
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
@@ -56,7 +59,11 @@ from services.analytics.scoring_signals import (
     load_competencia_stats,
 )
 from services.ficha_pdf import BloqueFicha
-from services.ml.pricing_scenarios import ProbabilidadCompetencia, probabilidad_competencia
+from services.ml.pricing_scenarios import (
+    SIN_PUBLICIDAD,
+    ProbabilidadCompetencia,
+    probabilidad_competencia,
+)
 from services.normalization import normalize_nif
 from services.precalculo import PrecalculoPorDimension
 from services.pursuit_awards import IdentidadFiscal, identidad_fiscal_o_vacia
@@ -64,6 +71,7 @@ from services.renovaciones_prorroga import sumar_meses
 from services.similares import Candidato, Metodo, predecesor_de
 from shared.cpv import cpv4 as _cpv4
 from shared.numeric import formatear_euros
+from shared.procedimientos import NEGOCIADO_SIN_PUBLICIDAD
 
 log = get_logger(__name__)
 
@@ -101,8 +109,11 @@ MIN_ADJUDICACIONES_SEGMENTO_GRANDE = 50
 #: Observaciones mínimas para publicar una mediana de bajas del segmento.
 MIN_BAJAS = 3
 
+#: Días atrás de lo publicado que se deja calculado: lo que mira la vista previa de una
+#: regla (``services.watchlist_rules``) para decir cuántos avisos daría.
+DIAS_RECIENTES = 90
+
 NivelOfertas = Literal["organo_cpv4", "cpv4"]
-NivelEstimacion = Literal["organo_cpv4", "cpv4", "global"]
 NombreBanda = Literal["1", "2-4", "5+"]
 
 
@@ -147,13 +158,13 @@ class OfertasEsperadas(BaseModel):
     #: probable, que es la que dice ``probabilidad``. Es la
     #: competencia que se puede pasar a ``escenarios-precio``. ``None`` sin dato.
     estimacion: int | None = Field(default=None, ge=1)
-    estimacion_nivel: NivelEstimacion | None = None
+    estimacion_nivel: NivelOfertas | None = None
     #: El órgano dentro del CPV-4, sólo con muestra suficiente.
     organo_cpv4: OfertasSegmento | None = None
     #: El CPV-4: la misma media que usa el score.
     cpv4: OfertasSegmento | None = None
     #: La media de todo el universo, que es lo que usa el score cuando el CPV-4
-    #: no tiene muestra. Solo viene cuando hace falta como respaldo.
+    #: no tiene muestra. Solo viene entonces, como referencia: no es una estimación.
     media_global: float | None = Field(default=None, ge=0)
     #: Por qué no hay estimación, cuando no la hay.
     sin_datos: str | None = None
@@ -297,7 +308,7 @@ _BANDAS: tuple[tuple[NombreBanda, str], ...] = (("1", "1"), ("2-4", "2_4"), ("5+
 
 
 def _ofertas_nivel(
-    fila: dict[str, Any], prefijo: str, nivel: NivelOfertas
+    fila: repo.FilaOfertas, prefijo: str, nivel: NivelOfertas
 ) -> OfertasSegmento | None:
     """El nivel ``prefijo`` de la fila de :func:`repo.ofertas_del_segmento`, o ``None``."""
     expedientes = int(fila.get(f"{prefijo}_expedientes") or 0)
@@ -323,12 +334,12 @@ def _ofertas_nivel(
 
 
 def construir_ofertas(
-    fila: dict[str, Any] | None,
+    fila: repo.FilaOfertas | None,
     *,
     media_global: float | None,
     tiene_cpv: bool,
 ) -> OfertasEsperadas:
-    """Elige la estimación: órgano si tiene muestra, si no el CPV-4, si no el global."""
+    """Elige la estimación: órgano si tiene muestra; si no, el CPV-4; si tampoco, ninguna."""
     organo = _ofertas_nivel(fila or {}, "organo", "organo_cpv4")
     cpv4 = _ofertas_nivel(fila or {}, "cpv4", "cpv4")
     if organo is not None and organo.expedientes < MIN_EXPEDIENTES_ORGANO:
@@ -336,30 +347,47 @@ def construir_ofertas(
     if cpv4 is not None and cpv4.expedientes < MIN_EXPEDIENTES_CPV:
         cpv4 = None
 
-    nivel: NivelEstimacion
-    if organo is not None:
-        estimacion, nivel = organo.media, "organo_cpv4"
-    elif cpv4 is not None:
-        estimacion, nivel = cpv4.media, "cpv4"
-    elif media_global is not None:
-        estimacion, nivel = media_global, "global"
-    else:
+    segmento = organo or cpv4
+    if segmento is None:
         return OfertasEsperadas(
             ventana_meses=VENTANA_COMPETENCIA_MESES,
+            media_global=None if media_global is None else round(media_global, 2),
             sin_datos=(
-                "Ningún expediente adjudicado de este CPV publica cuántas ofertas recibió."
+                f"En los últimos {VENTANA_COMPETENCIA_MESES} meses, menos de "
+                f"{MIN_EXPEDIENTES_CPV} contratos de este CPV dicen cuántas ofertas recibieron."
                 if tiene_cpv
-                else "El expediente no publica CPV y no hay media global con la que estimar."
+                else "El expediente no publica CPV: no hay con qué contratos compararlo."
             ),
         )
     return OfertasEsperadas(
         ventana_meses=VENTANA_COMPETENCIA_MESES,
-        estimacion=max(1, _redondeo(estimacion)),
-        estimacion_nivel=nivel,
+        estimacion=max(1, _redondeo(segmento.media)),
+        estimacion_nivel=segmento.nivel,
         organo_cpv4=organo,
         cpv4=cpv4,
-        media_global=round(estimacion, 2) if nivel == "global" else None,
     )
+
+
+def recalcular_ofertas_esperadas(*, ahora: datetime | None = None) -> int:
+    """Deja calculada la estimación de lo que está en plazo o se publicó hace poco.
+
+    La lista y las reglas filtran por ella en SQL, y la ficha la lee de ahí: los tres dan
+    el mismo número. Devuelve cuántas quedan; lo que no tiene estimación no se guarda.
+    """
+    ahora = ahora or datetime.now(UTC)
+    filas: list[repo.OfertasDeUna] = []
+    for id_externo, detalle in repo.ofertas_de_las_vigentes(
+        desde_iso=corte_ventana_competencia_iso(ahora=ahora),
+        hoy=ahora.date().isoformat(),
+        publicadas_desde=(ahora.date() - timedelta(days=DIAS_RECIENTES)).isoformat(),
+    ):
+        estimacion = construir_ofertas(detalle, media_global=None, tiene_cpv=True).estimacion
+        if estimacion is not None:
+            filas.append(
+                {"licitacion_id": id_externo, "estimacion": estimacion, "detalle": detalle}
+            )
+    repo.guardar_ofertas_esperadas(filas)
+    return len(filas)
 
 
 def elegir_nivel(
@@ -527,7 +555,7 @@ def _calcular_segmentos(*, ahora: datetime | None = None) -> dict[str, repo.Segm
 #: la ficha recorría el segmento tres veces (1,4 s de media y hasta 12 s en
 #: producción, 2026-12-25). Lo del órgano y la parte propia siguen en vivo.
 SEGMENTOS = PrecalculoPorDimension(
-    "ce_segmento_v2", TypeAdapter(repo.SegmentoGrande), _calcular_segmentos
+    "ce_segmento_v3", TypeAdapter(repo.SegmentoGrande), _calcular_segmentos
 )
 
 
@@ -600,26 +628,35 @@ def competencia_esperada(
         )
 
         # ── ¿Cuántos? ──
+        sin_publicidad = objetivo["procedimiento"] == NEGOCIADO_SIN_PUBLICIDAD
+        # La que ya tienen la lista y las reglas, para que no haya dos números.
         fila_ofertas = (
-            repo.ofertas_del_segmento(
+            None if sin_publicidad or objetivo["adjudicado"] else repo.ofertas_guardadas(id_externo)
+        )
+        if fila_ofertas is None and segmento is not None and not sin_publicidad:
+            fila_ofertas = repo.ofertas_del_segmento(
                 segmento,
                 excluir=id_externo,
                 desde_iso=corte_ventana_competencia_iso(ahora=ahora),
                 solo_organo=guardado is not None,
             )
-            if segmento
-            else None
+            if guardado is not None:
+                fila_ofertas |= guardado["ofertas"]
+    if sin_publicidad:
+        ofertas = OfertasEsperadas(
+            ventana_meses=VENTANA_COMPETENCIA_MESES, sin_datos=SIN_PUBLICIDAD
         )
-    if fila_ofertas is not None and guardado is not None:
-        fila_ofertas |= guardado["ofertas"]
-    cpv_con_muestra = int((fila_ofertas or {}).get("cpv4_expedientes") or 0) >= MIN_EXPEDIENTES_CPV
-    ofertas = construir_ofertas(
-        fila_ofertas,
-        # El global solo se pide cuando hace falta: es la carga cara de la
-        # señal del score, aunque normalmente ya esté en su caché.
-        media_global=None if cpv_con_muestra else load_competencia_stats().media_global,
-        tiene_cpv=segmento is not None,
-    )
+    else:
+        cpv_con_muestra = (
+            int((fila_ofertas or {}).get("cpv4_expedientes") or 0) >= MIN_EXPEDIENTES_CPV
+        )
+        ofertas = construir_ofertas(
+            fila_ofertas,
+            # El global solo se pide cuando hace falta: es la carga cara de la
+            # señal del score, aunque normalmente ya esté en su caché.
+            media_global=None if cpv_con_muestra else load_competencia_stats().media_global,
+            tiene_cpv=segmento is not None,
+        )
     try:
         ofertas.probabilidad, ofertas.sin_probabilidad = probabilidad_competencia(id_externo)
     except Exception:
@@ -727,11 +764,9 @@ def describir_nivel(nivel: str, *, cpv4: str | None, ccaa: str | None) -> str:
 
 def _texto_ofertas(competencia: CompetenciaEsperada) -> str | None:
     ofertas = competencia.ofertas
-    if ofertas.estimacion is None:
-        return None
-    segmento = ofertas.organo_cpv4 if ofertas.estimacion_nivel == "organo_cpv4" else ofertas.cpv4
+    segmento = ofertas.organo_cpv4 or ofertas.cpv4
     if segmento is None:
-        return f"~{ofertas.estimacion} (media de todo el universo: el CPV no tiene muestra propia)"
+        return None
     donde = describir_nivel(segmento.nivel, cpv4=competencia.cpv4, ccaa=competencia.ccaa)
     return (
         f"~{ofertas.estimacion} (media {segmento.media:.1f} en {donde}; "
@@ -810,16 +845,12 @@ def bloque_ficha(competencia: CompetenciaEsperada) -> BloqueFicha:
 
     procedencia: list[str] = []
     ofertas = competencia.ofertas
-    segmento = ofertas.organo_cpv4 if ofertas.estimacion_nivel == "organo_cpv4" else ofertas.cpv4
+    segmento = ofertas.organo_cpv4 or ofertas.cpv4
     if segmento is not None:
         donde = describir_nivel(segmento.nivel, cpv4=competencia.cpv4, ccaa=competencia.ccaa)
         procedencia.append(
             f"Ofertas: {donde}, últimos {ofertas.ventana_meses} meses, "
             f"{segmento.expedientes} expedientes con el dato de {segmento.adjudicados} adjudicados."
-        )
-    elif ofertas.estimacion is not None:
-        procedencia.append(
-            f"Ofertas: todo el universo analítico, últimos {ofertas.ventana_meses} meses."
         )
     if rivales.nivel is not None:
         donde = describir_nivel(rivales.nivel, cpv4=competencia.cpv4, ccaa=competencia.ccaa)

@@ -93,6 +93,17 @@ def _filas_de_servicios() -> list[kpi_db.FilaSnapshot]:
     )
 
 
+def _recalcular_ofertas_esperadas() -> None:
+    """La estimación por expediente, que las reglas de Mi Watchlist miran después."""
+    from services.competitive.competencia_esperada import recalcular_ofertas_esperadas
+
+    try:
+        log.info("ofertas_esperadas.done", n=recalcular_ofertas_esperadas())
+    except Exception:
+        # Se queda la de la pasada anterior: las métricas ya están guardadas.
+        log.warning("ofertas_esperadas.error", exc_info=True)
+
+
 def run_kpi_precompute() -> dict[str, Any]:
     """Ejecuta el pre-cálculo completo de KPIs y los persiste en la BD.
 
@@ -108,6 +119,7 @@ def run_kpi_precompute() -> dict[str, Any]:
 
     empezada = datetime.now(UTC).isoformat()
     n = kpi_db.compute_and_persist_snapshots(_filas_de_servicios(), computed_at=empezada)
+    _recalcular_ofertas_esperadas()
     # Los conectores ya avisaron al cerrar, pero entonces lo precalculado aún era
     # lo de la pasada anterior: sin este aviso la API lo serviría hasta el TTL.
     signal_cache_invalidation()

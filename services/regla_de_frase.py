@@ -53,6 +53,31 @@ _EXCLUSION_RE = re.compile(
     r"(?<![a-z0-9])(?:sin(?!\s+(?:adjudicar|publicidad)\b)|excepto|salvo)\s+"
     rf"{_UNO}(?:\s+ni\s+{_UNO})*"
 )
+#: «Poca competencia» dicho sin cifra: una o dos ofertas esperadas.
+POCAS_OFERTAS = 2
+_NUMEROS = {"un": 1, "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5}
+_OFERTAS = r"(?:ofertas?|ofertantes?|licitador(?:es)?|competidor(?:es)?)"
+#: «Con poca competencia», «una sola oferta», «menos de 3 licitadores».
+_COMPETENCIA_RE = re.compile(
+    r"\b(?:(?:con|de)\s+)?(?:"
+    rf"(?P<pocas>(?:muy\s+)?poc[oa]s?\s+(?:competencia|{_OFERTAS}))"
+    rf"|(?P<una>sin\s+competencia|una?\s+(?:sol[oa]|[uú]nic[oa])\s+{_OFERTAS})"
+    r"|(?:como\s+mucho|m[aá]ximo(?:\s+de)?|hasta|una?\s+o|(?P<menos>menos\s+de))\s+"
+    rf"(?P<n>20|1?\d|{'|'.join(_NUMEROS)})\s+{_OFERTAS}"
+    r")(?:\s+esperad[oa]s?)?\b",
+    re.IGNORECASE,
+)
+
+
+def _ofertas_esperadas(m: re.Match[str]) -> int:
+    if m["pocas"]:
+        return POCAS_OFERTAS
+    if m["una"]:
+        return 1
+    n = _NUMEROS.get(m["n"].lower()) or int(m["n"])
+    return max(1, n - bool(m["menos"]))
+
+
 #: Lo que hace de dos tecnologías una alternativa.
 _O = r"\s*(?:(?:,|/|\b[yeou]\b)\s*)+(?:de\s+)?"
 
@@ -96,7 +121,12 @@ def regla_de_frase(frase: str, *, hoy: date | None = None) -> ReglaDeFrase:
     codigos: list[str] = []
     terminos: list[str] = []
     sin_guardar: list[str] = []
+    max_ofertas: int | None = None
     if not q.con_operadores:
+        # Antes que las exclusiones: «sin competencia» no descarta la palabra.
+        if m := _COMPETENCIA_RE.search(frase):
+            max_ofertas = _ofertas_esperadas(m)
+            frase = f"{frase[: m.start()]} {frase[m.end() :]}"
         # Antes de leerla: «salvo en Sevilla» sería una regla de Sevilla.
         sin_guardar += _EXCLUSION_RE.findall(plegar(frase))
         pedida = _EXCLUSION_RE.sub(" ", plegar(frase)) if sin_guardar else frase
@@ -135,6 +165,7 @@ def regla_de_frase(frase: str, *, hoy: date | None = None) -> ReglaDeFrase:
         "max_importe": q.importe_max,
         "procedimiento": uno(q.procedimiento),
         "organo": uno(q.organo),
+        "max_ofertas_esperadas": max_ofertas,
     }
     hay = any(v not in (None, []) for v in criterios.values())
     if q.en_plazo:

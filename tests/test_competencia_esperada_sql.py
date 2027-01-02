@@ -30,8 +30,10 @@ from db.repositories.competencia_esperada import (
     Segmento,
     expedientes_por_nivel,
     ofertas_del_segmento,
+    ofertas_guardadas,
     rivales_del_segmento,
 )
+from db.repositories.licitaciones import LicitacionRepository
 from db.repositories.organization_nifs import OrganizationNifRepository
 from db.repositories.pricing import PricingRepository
 from db.upsert import (
@@ -44,6 +46,7 @@ from services.analytics.scoring_signals import corte_ventana_competencia_iso
 from services.competitive import competencia_esperada as ce
 from services.ml import pricing_scenarios
 from services.precalculo import filas_precalculadas
+from services.watchlist_rules import WatchlistRule, ids_abiertas_que_casan
 from tests.usuarios import (
     autenticado_como,
     crear_usuario,
@@ -440,6 +443,86 @@ def test_un_expediente_adjudicado_no_lee_el_precalculo(precalcular: Callable[[],
     assert ce.competencia_esperada("OBJ", ahora=AHORA) == en_vivo
     # Un segmento pequeño (una sola adjudicación) no se precalcula.
     assert ce.SEGMENTOS.leer("7951") is None
+
+
+@pytest.mark.usefixtures("muestra")
+def test_un_negociado_sin_publicidad_ni_cuenta_ni_tiene_estimacion() -> None:
+    """El órgano eligió a cuántos invitar: su única oferta no dice nada de la competencia."""
+    with connect() as c:
+        c.execute("UPDATE licitaciones SET procedimiento = '3' WHERE id_externo IN ('H3', 'OBJ2')")
+    fila = ofertas_del_segmento(SEGMENTO, excluir="OBJ", desde_iso=CORTE_OFERTAS)
+    # Sin H3, que tuvo una oferta: del órgano quedan H1, H2, H4 y H5.
+    assert (fila["organo_expedientes"], fila["organo_banda_1"]) == (4, 0)
+    assert fila["cpv4_media"] == pytest.approx(25 / 6)
+    por_cpv4, _ = AggregateRepository().competencia_ofertas_por_cpv4(cutoff_iso=CORTE_OFERTAS)
+    # El score cuenta además OBJ (12 ofertas), y tampoco cuenta H3.
+    assert {f["cpv4"]: float(f["media_ofertas"]) for f in por_cpv4}["7226"] == pytest.approx(37 / 7)
+
+    negociado = ce.competencia_esperada("OBJ2", ahora=AHORA)
+    assert negociado is not None
+    assert negociado.ofertas.estimacion is None
+    assert negociado.ofertas.sin_datos == pricing_scenarios.SIN_PUBLICIDAD
+    ce.recalcular_ofertas_esperadas(ahora=AHORA)
+    assert ofertas_guardadas("OBJ2") is None
+
+
+def _casan(maximo: int) -> set[str]:
+    return set(ids_abiertas_que_casan([WatchlistRule(max_ofertas_esperadas=maximo)]))
+
+
+@pytest.mark.parametrize("con_segmentos", [True, False])
+def test_la_regla_la_lista_y_la_ficha_dan_el_mismo_numero(
+    precalcular: Callable[[], None], con_segmentos: bool
+) -> None:
+    # X6: un solo contrato de su CPV dice cuántas ofertas tuvo. No se estima.
+    upsert_licitaciones([_lic("X6", "Sin muestra", "2026-09-20", 1.0, cpv="79510000")])
+    with connect() as c:
+        c.execute(
+            "UPDATE licitaciones SET estado = 'PUB', fecha_limite = '2099-01-15' "
+            "WHERE id_externo IN ('OBJ2', 'AB-CCAA', 'AB-CPV', 'X6')"
+        )
+    en_vivo = {i: ce.competencia_esperada(i, ahora=AHORA) for i in (*_ABIERTOS, "X6")}
+    estimaciones = {i: r.ofertas.estimacion for i, r in en_vivo.items() if r}
+    # OBJ2, por su órgano: 24 ofertas en 6 contratos; los otros, por el CPV: 38 en 8.
+    assert estimaciones == {"OBJ2": 4, "AB-CCAA": 5, "AB-CPV": 5, "X6": None}
+    assert en_vivo["X6"] is not None and en_vivo["X6"].ofertas.sin_datos
+
+    if con_segmentos:
+        precalcular()
+    assert ce.recalcular_ofertas_esperadas(ahora=AHORA) == 3
+
+    for id_externo, antes in en_vivo.items():
+        ahora = ce.competencia_esperada(id_externo, ahora=AHORA)
+        assert ahora is not None and antes is not None
+        assert ahora.ofertas == antes.ofertas
+    lista = {
+        f["id_externo"]: f["ofertas_esperadas"]
+        for f in LicitacionRepository().list_en_plazo(AHORA.date())
+    }
+    assert lista == estimaciones
+    assert [_casan(n) for n in (3, 4, 5)] == [set(), {"OBJ2"}, {"OBJ2", "AB-CCAA", "AB-CPV"}]
+
+
+def test_recalcular_no_reescribe_lo_igual_y_quita_lo_que_ya_no_toca(
+    precalcular: Callable[[], None],
+) -> None:
+    def _guardadas() -> dict[str, Any]:
+        with connect() as c:
+            filas = c.execute("SELECT licitacion_id, calculado_en FROM ofertas_esperadas")
+            return dict(filas.fetchall())
+
+    ce.recalcular_ofertas_esperadas(ahora=AHORA)
+    primera = _guardadas()
+    assert set(primera) == set(_ABIERTOS)
+    ce.recalcular_ofertas_esperadas(ahora=AHORA)
+    assert _guardadas() == primera
+
+    with connect() as c:
+        c.execute("UPDATE licitaciones SET procedimiento = '3' WHERE id_externo = 'AB-CPV'")
+    replace_adjudicaciones_batch({"AB-CCAA": [Adjudicacion(licitacion_id="AB-CCAA", nombre="X")]})
+    ce.recalcular_ofertas_esperadas(ahora=AHORA)
+    # La adjudicada se queda: es lo que se esperaba antes de saber cuántas llegaron.
+    assert _guardadas().keys() == {"OBJ2", "AB-CCAA"}
 
 
 @pytest.fixture
