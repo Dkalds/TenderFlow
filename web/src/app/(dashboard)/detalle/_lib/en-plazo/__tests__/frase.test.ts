@@ -221,6 +221,85 @@ describe("leer una frase", () => {
   });
 
   it.each([
+    ["sin SAP y superior a 100 mil", "sin SAP de 100 mil € o más"],
+    ["sin lotes y máximo 100 mil euros", "de hasta 100 mil € sin lotes"],
+    ["que no sea de Madrid y supere los 100 mil", "de 100 mil € o más fuera de Comunidad de Madrid"],
+    ["que no sea de Madrid y sea de SAP", "de SAP fuera de Comunidad de Madrid"],
+    ["no quiero Madrid y quiero SAP", "de SAP fuera de Comunidad de Madrid"],
+    ["sin SAP y poca competencia", "sin SAP con hasta 2 ofertas esperadas"],
+  ])("lo que se pide después de la «y» no se niega: «%s»", (frase, esperado) => {
+    expect(dicho(frase)).toBe(esperado);
+    expect(lee(frase)).toMatchObject({ noEntiendo: "", filtros: { q: "" } });
+  });
+
+  it.each(["sin Madrid y SAP", "sin lotes y SAP", "no en Madrid y Oracle"])(
+    "una lista de cosas distintas puede ser las dos cosas, y no se adivina: «%s»",
+    (frase) => expect(lee(frase)).toMatchObject({ filtros: SIN_FILTROS, noEntiendo: frase }),
+  );
+
+  it.each(["no solo en Madrid", "no solamente Madrid", "no solo abiertas", "no solo SAP sino también Oracle"])(
+    "«%s» no es «solo», ni lo contrario",
+    (frase) => expect(lee(frase)).toEqual({ filtros: SIN_FILTROS, solo: false, plazo: null, noEntiendo: frase }),
+  );
+
+  it.each([
+    "sin servicios de limpieza",
+    "que no sean servicios de limpieza",
+    "sin SAP Business One",
+    "sin datos personales",
+    "sin lotes reservados",
+    "sin prórroga forzosa",
+    "sin acuerdo marco de homologación",
+  ])("negar algo con apellido no niega el resto: «%s»", (frase) => {
+    expect(lee(frase)).toMatchObject({ filtros: SIN_FILTROS, noEntiendo: frase.replace(/^que /, "") });
+  });
+
+  it("lo que lleva detrás y es otra cosa no es su apellido", () => {
+    expect(lee("sin SAP en Madrid de más de 100 mil euros")).toMatchObject({
+      noEntiendo: "",
+      filtros: {
+        q: "",
+        cortes: { tecnologia: { si: [], no: ["SAP"] }, ccaa: { si: ["Comunidad de Madrid"], no: [] } },
+        tramos: { importe: [100_000, null] },
+      },
+    });
+    expect(lee("fuera de Madrid mantenimiento").filtros.q).toBe("mantenimiento");
+  });
+
+  it("el «no» puede ir detrás", () => {
+    const cortes = (frase: string) => lee(frase).filtros.cortes;
+    expect(cortes("SAP, Oracle no").tecnologia).toEqual({ si: ["SAP"], no: ["ORACLE"] });
+    expect(cortes("SAP y Oracle no").tecnologia).toEqual({ si: [], no: ["SAP", "ORACLE"] });
+    expect(cortes("Madrid no, Cataluña sí").ccaa).toEqual({ si: ["Cataluña"], no: ["Comunidad de Madrid"] });
+    expect(lee("Madrid no, Cataluña sí").filtros.q).toBe("");
+    expect(leerFrase("cerradas no", TERMINOS, HOY, "todas").plazo).toBe("abiertas");
+    expect(lee("acuerdos marco no")).toMatchObject({ filtros: SIN_FILTROS, noEntiendo: "acuerdos marco no" });
+  });
+
+  it.each([
+    ...["a excepción de SAP", "con excepción de SAP", "distintas de SAP", "aparte de SAP", "descartar SAP"],
+    ...["evitar SAP", "nunca SAP", "ninguna de SAP", "-SAP"],
+  ])("«%s» también lo deja fuera", (frase) => {
+    const { cortes, q } = lee(frase).filtros;
+    expect([cortes.tecnologia, q]).toEqual([{ si: [], no: ["SAP"] }, ""]);
+  });
+
+  it.each(["sin SAP & Oracle", "sin SAP + Oracle"])("«%s» deja fuera las dos", (frase) => {
+    expect(lee(frase).filtros.cortes.tecnologia).toEqual({ si: [], no: ["SAP", "ORACLE"] });
+  });
+
+  it.each(['sin "SAP" y "Oracle"', 'sin "SAP", "Oracle"'])("el «no» es de todas las comillas: %s", (frase) => {
+    expect(lee(frase)).toMatchObject({ filtros: SIN_FILTROS, noEntiendo: frase });
+  });
+
+  it("las pulgadas no son comillas", () => {
+    expect(lee('monitores de 27" y 32" en Madrid').filtros).toMatchObject({
+      q: 'monitores 27" 32"',
+      cortes: { ccaa: { si: ["Comunidad de Madrid"] } },
+    });
+  });
+
+  it.each([
     ['"personas sin hogar"', '"personas sin hogar"', []],
     ["SAP «mantenimiento de 2 años» urgente", '"mantenimiento de 2 años" urgente', ["SAP"]],
     ["“no docente” SAP", '"no docente"', ["SAP"]],
@@ -240,6 +319,7 @@ describe("leer una frase", () => {
     ["sin división en lotes", "sin lotes"],
     ["que no se divida en lotes", "sin lotes"],
     ["con lotes", "con 1 lote o más"],
+    ["varios lotes", "con 2 lotes o más"],
     ["que no superen los 3 lotes", "con hasta 3 lotes"],
     ["un solo lote", "con hasta 1 lote"],
     ["que no superen los 2 años", "que duran hasta 24 meses"],
@@ -313,6 +393,10 @@ describe("leer una frase", () => {
     "una semana cultural",
     "centro de día",
     "limpieza en fines de semana",
+    "plazo de entrega de dos semanas",
+    "servicio de dos semanas",
+    "plazo de ejecución de 15 días",
+    "soporte 24/7",
   ])("«%s» no es una columna ni un plazo", (frase) => {
     const { filtros, noEntiendo } = lee(frase);
     expect([filtros.tramos, filtros.cortes, noEntiendo]).toEqual([SIN_FILTROS.tramos, SIN_FILTROS.cortes, ""]);
@@ -461,6 +545,10 @@ describe("leer una frase", () => {
     ["en un par de semanas", [null, null]],
     ["en unos días", [null, null]],
     ["publicadas antes de un mes", [null, null]],
+    ["antes del 20/01", [null, null]],
+    ["hasta el 20/01/2027", [null, null]],
+    ["antes del 20.01.2027", [null, null]],
+    ["cierran el 20/01", [null, null]],
   ])("un plazo que no cabe en un tramo se dice, y no se busca: «%s»", (frase, esperado, noEntiendo = frase) => {
     expect(cierre(frase)).toEqual(esperado);
     expect(lee(frase)).toMatchObject({ noEntiendo, filtros: { q: "" } });
@@ -575,6 +663,7 @@ describe("leer una frase", () => {
       ["publicadas en noviembre", "publicacion", ["2026-11-01", "2026-11-30"]],
       ["publicadas desde el 1 de octubre hasta el 9 de octubre", "publicacion", ["2026-10-01", "2026-10-09"]],
       ["publicadas ayer", "publicacion", ["2026-12-30", "2026-12-30"]],
+      ["publicadas hoy o ayer", "publicacion", ["2026-12-30", null]],
       ["publicadas el fin de semana", "publicacion", ["2026-12-26", "2026-12-27"]],
       ["publicadas el fin de semana pasado", "publicacion", ["2026-12-26", "2026-12-27"]],
       ["publicadas desde ayer", "publicacion", ["2026-12-30", null]],

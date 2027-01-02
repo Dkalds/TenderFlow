@@ -31,7 +31,8 @@ const OFERTAS = "(?:ofertas?|ofertantes?|licitador(?:es)?|competidor(?:es)?)";
 /** «Garantía mínima de 3 años», «personas de más de 65 años», «cada 2 años»: no es lo que dura el contrato. */
 const DE_OTRA_COSA =
   "(?:garantias?|experiencia|antiguedad|vida util|edad|mayores|menores|(?:ninos|ninas)|jovenes|alumn[oa]s|personas|cada)" +
-  `(?: (?:de|a|entre|mas|menos|por encima|por debajo|a partir|adicional|total|${SUELO}|${TOPE}))* `;
+  // Con tope: «mínima de» se puede leer de dos maneras, y repetido se dobla cada vez.
+  `(?: (?:de|a|entre|mas|menos|por encima|por debajo|a partir|adicional|total|${SUELO}|${TOPE})){0,4} `;
 /** Tampoco «de 0 a 3 años» ni «3 años de edad». */
 const DURA =
   `(?<!(?<![a-z])${DE_OTRA_COSA}|\\d(?: [ay] | ?- ?))` +
@@ -102,9 +103,10 @@ export function leerColumnas(comer: Comer, filtros: Filtros, plazo: Plazo): Filt
   for (const d of DIMENSIONES) falta(d, foldText(DIMENSION[d].sinDato).replace(/^sin /, ""));
 
   contar("lotes", "lotes?");
-  comer("(?:divi(?:d[a-z]+|sion|sibles?) )?((?:con|en|por|ten(?:er|gan?)|tienen?|varios) )*lotes", (niega, lleva) =>
-    acotar("lotes", niega ? [null, 0] : lleva ? [1, null] : false),
-  );
+  comer("(?:divi(?:d[a-z]+|sion|sibles?) )?((?:con|en|por|ten(?:er|gan?)|tienen?|varios) )*lotes", (niega, lleva) => {
+    const primero = lleva === "varios " ? 2 : 1;
+    return acotar("lotes", niega ? [null, primero - 1] : lleva ? [primero, null] : false);
+  });
 
   const ofertas = plazo === "abiertas" ? "esperadas" : "ofertas";
   contar("esperadas", `${OFERTAS} esperad[ao]s?`);
