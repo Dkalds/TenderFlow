@@ -129,6 +129,8 @@ const PROPUESTA: Schemas["PropuestaDePerfil"] = {
   importe_max: 2_000_000,
   es_pyme: true,
   referencias: [],
+  certificaciones: [],
+  domicilio: null,
 };
 
 let api: ReturnType<typeof apiDoble>;

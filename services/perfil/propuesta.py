@@ -8,11 +8,13 @@ import numpy as np
 
 from config.keywords import TECHNOLOGY_KEYWORDS
 from db.repositories.busqueda import BusquedaRepository
+from db.repositories.certificados_ens import CertificadoEns, vigentes
 from db.repositories.empresas import EmpresasReadRepository
 from db.repositories.mercado import ContratoDeEmpresa, alcance_sql, contratos_de_empresa
 from services import referencias_sugeridas
 from services.analytics.para_ti import con_terminos
 from services.classification import cpv_nombre
+from services.normas import NIVELES_ENS
 from services.perfil.modelos import (
     ComunidadDeContratos,
     CpvDeContratos,
@@ -23,8 +25,8 @@ from services.perfil.modelos import (
 from services.perfil.vocabulario import PRODUCTOS, VOCABULARIO, paso_por_debajo, paso_por_encima
 from shared.cpv import cpv4
 from shared.dates import hoy_peninsular
-from shared.dto import OrganizationReferencia
-from shared.normalization import nif_identificador
+from shared.dto import OrganizationCertification, OrganizationReferencia
+from shared.normalization import fold_text, nif_identificador
 
 _MAX_PALABRAS = 9
 _MAX_CPVS = 4
@@ -39,10 +41,47 @@ _MIN_IMPORTES = 5
 
 
 def proponer_por_nif(nif: str) -> PropuestaDePerfil | None:
-    """La de la empresa con ese NIF; ``None`` si no es un NIF o no la conocemos."""
+    """La de la empresa con ese NIF, con su ENS y su domicilio si están en el registro del CCN.
+
+    ``None`` si no es un NIF o no está ni en nuestros contratos ni en el registro.
+    """
     limpio = nif_identificador(nif)
-    empresa = BusquedaRepository().empresa_por_nif(limpio) if limpio else None
-    return proponer(empresa["id"]) if empresa else None
+    if limpio is None:
+        return None
+    empresa = BusquedaRepository().empresa_por_nif(limpio)
+    propuesta = proponer(empresa["id"]) if empresa else None
+    certificados = vigentes(limpio, hoy_peninsular())
+    if not certificados:
+        return propuesta
+    # Recortados a lo que admite una organización: uno más largo haría fallar el alta entera.
+    propuesta = propuesta or _propuesta(certificados[0].nombre[:200].strip(), limpio, [])
+    return propuesta.model_copy(
+        update={
+            "certificaciones": _certificaciones(certificados),
+            "domicilio": _domicilio(certificados[0]),
+        }
+    )
+
+
+def _certificaciones(certificados: list[CertificadoEns]) -> list[OrganizationCertification]:
+    """Uno por categoría, de más a menos: el primero de cada una es el que más dura."""
+    return [
+        OrganizationCertification(
+            nombre=f"ENS, categoría {NIVELES_ENS[nivel]}", vigente_hasta=suyo.caduca_en
+        )
+        for nivel, categoria in ((3, "ALTA"), (2, "MEDIA"), (1, "BASICA"))
+        if (suyo := next((c for c in certificados if c.categoria == categoria), None))
+    ]
+
+
+def _domicilio(certificado: CertificadoEns) -> str | None:
+    """Con la localidad detrás, si la dirección no la lleva ya."""
+    domicilio, localidad = certificado.domicilio, certificado.localidad
+    if domicilio is None:
+        return None
+    if localidad and fold_text(localidad) not in fold_text(domicilio):
+        domicilio = f"{domicilio.rstrip(' ,.')}, {localidad}"
+    return domicilio[:300]
 
 
 def proponer(empresa_id: int) -> PropuestaDePerfil | None:
@@ -53,11 +92,17 @@ def proponer(empresa_id: int) -> PropuestaDePerfil | None:
     contratos = contratos_de_empresa(
         alcance_sql(universo="technology_observed", empresa_id=empresa_id)
     )
+    return _propuesta(empresa["nombre_canonico"], empresa["nif_canonico"], contratos)
+
+
+def _propuesta(
+    nombre: str, nif: str | None, contratos: list[ContratoDeEmpresa]
+) -> PropuestaDePerfil:
     minimo, maximo = _rango(contratos)
     anios = [int(c["fecha"][:4]) for c in contratos if c["fecha"]]
     return PropuestaDePerfil(
-        empresa=empresa["nombre_canonico"],
-        nif=empresa["nif_canonico"],
+        empresa=nombre,
+        nif=nif,
         contratos=len(contratos),
         importe_adjudicado=sum(c["adjudicado"] for c in contratos),
         organismos=len({c["organo_contratacion"] for c in contratos if c["organo_contratacion"]}),
@@ -70,6 +115,8 @@ def proponer(empresa_id: int) -> PropuestaDePerfil | None:
         importe_max=maximo,
         es_pyme=_es_pyme(contratos),
         referencias=_referencias(contratos),
+        certificaciones=[],
+        domicilio=None,
     )
 
 

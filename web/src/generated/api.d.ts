@@ -19123,6 +19123,11 @@ export interface components {
          * @description Un perfil sacado de los contratos públicos que una empresa ha ganado.
          */
         PropuestaDePerfil: {
+            /**
+             * Certificaciones
+             * @description ENS en vigor según el registro del CCN, uno por categoría. Solo por NIF.
+             */
+            certificaciones: components["schemas"]["OrganizationCertification"][];
             /** Comunidades */
             comunidades: components["schemas"]["ComunidadDeContratos"][];
             /**
@@ -19137,6 +19142,11 @@ export interface components {
              * @description Año de la primera adjudicación que consta.
              */
             desde: number | null;
+            /**
+             * Domicilio
+             * @description Del mismo registro. Solo por NIF.
+             */
+            domicilio: string | null;
             /** Empresa */
             empresa: string;
             /**

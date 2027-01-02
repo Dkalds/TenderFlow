@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from services.analytics.para_ti import Estado
 from services.analytics.scoring import MotivoFuera
-from shared.dto import OrganizationReferencia
+from shared.dto import OrganizationCertification, OrganizationReferencia
 
 
 class ScoringPreviewItem(BaseModel):
@@ -241,3 +241,7 @@ class PropuestaDePerfil(BaseModel):
     referencias: list[OrganizationReferencia] = Field(
         description="Las de más importe de los tres últimos años, diez como mucho."
     )
+    certificaciones: list[OrganizationCertification] = Field(
+        description="ENS en vigor según el registro del CCN, uno por categoría. Solo por NIF."
+    )
+    domicilio: str | None = Field(description="Del mismo registro. Solo por NIF.")

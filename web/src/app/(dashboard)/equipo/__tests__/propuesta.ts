@@ -27,5 +27,7 @@ export const propuesta = (cambios: Partial<Propuesta> = {}): Propuesta => ({
     { organo: "SESCAM", importe_eur: 2e6, anio: 2026, tecnologia: "SAP", expediente_id: "A" },
     { organo: "AEAT", importe_eur: null, anio: 2025, tecnologia: "Oracle", expediente_id: "B" },
   ],
+  certificaciones: [],
+  domicilio: null,
   ...cambios,
 });

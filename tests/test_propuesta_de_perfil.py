@@ -6,17 +6,22 @@ Caso de uso: CU-53 (``docs/casos-de-uso.md``).
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import timedelta
 from typing import Any
 
 import pytest
 
 from db.database import connect
+from db.repositories.certificados_ens import reemplazar
 from shared.dates import hoy_peninsular
 from tests.escenarios import sembrar_licitacion
 from tests.recorridos import sembrar_adjudicacion
+from tests.test_registro_ens import certificado
 
 NIF = "B12345674"
 ANIO = hoy_peninsular().year
+EN_UN_ANIO = hoy_peninsular() + timedelta(days=365)
+EN_DOS_ANIOS = hoy_peninsular() + timedelta(days=730)
 
 
 @pytest.fixture()
@@ -135,6 +140,63 @@ def test_el_nif_se_entiende_con_guiones_y_el_que_no_esta_da_404(empresa_id, prop
     assert propuesta(empresa_id=empresa_id)["nif"] == NIF
     propuesta(404, nif="B11111119")
     propuesta(404, nif="B12345675")
+
+
+def test_trae_un_ens_por_categoria_con_la_caducidad_mas_lejana(empresa_id, propuesta):
+    reemplazar(
+        [
+            certificado(1, caduca_en=EN_UN_ANIO),
+            certificado(2, caduca_en=EN_DOS_ANIOS),
+            certificado(3, categoria="ALTA", caduca_en=EN_UN_ANIO),
+        ]
+    )
+    assert [(c["nombre"], c["vigente_hasta"]) for c in propuesta(nif=NIF)["certificaciones"]] == [
+        ("ENS, categoría alta", EN_UN_ANIO.isoformat()),
+        ("ENS, categoría media", EN_DOS_ANIOS.isoformat()),
+    ]
+
+
+def test_con_ens_y_sin_contratos_se_reconoce_con_el_nombre_del_registro(client, propuesta):
+    reemplazar([certificado(1, nombre="ACME " * 50, caduca_en=EN_UN_ANIO)])
+    p = propuesta(nif="ES-B12345674")
+    # 200 es lo que admite el nombre de una organización.
+    assert (p["empresa"], p["nif"]) == (("ACME " * 40).strip(), NIF)
+    assert (p["contratos"], p["tecnologias"], p["referencias"]) == (0, [], [])
+    assert p["certificaciones"][0]["nombre"] == "ENS, categoría media"
+
+
+def test_el_nombre_de_los_contratos_gana_al_del_registro(gana, propuesta):
+    gana("E-1", "SAP")
+    reemplazar([certificado(1, nombre="OTRO NOMBRE, S.L.", caduca_en=EN_UN_ANIO)])
+    p = propuesta(nif=NIF)
+    assert (p["empresa"], p["contratos"]) == ("ACME SERVICIOS SL", 1)
+    assert p["domicilio"] == "CALLE SOL, 1, GRANADA"
+
+
+@pytest.mark.parametrize(
+    ("domicilio", "localidad", "sale"),
+    [
+        ("CALLE SOL, 1", "18014 GRANADA", "CALLE SOL, 1, 18014 GRANADA"),
+        ("CALLE SOL, 1, GANDÍA,", "VALENCIA", "CALLE SOL, 1, GANDÍA, VALENCIA"),
+        ("PLAZA MAYOR, 2 - 34005 - PALENCIA", "Palencia", "PLAZA MAYOR, 2 - 34005 - PALENCIA"),
+        ("CALLE SOL, 1", None, "CALLE SOL, 1"),
+        (None, "GRANADA", None),
+    ],
+)
+def test_el_domicilio_no_repite_la_localidad(client, propuesta, domicilio, localidad, sale):
+    reemplazar([certificado(1, domicilio=domicilio, localidad=localidad, caduca_en=EN_UN_ANIO)])
+    assert propuesta(nif=NIF)["domicilio"] == sale
+
+
+def test_uno_caducado_no_reconoce_ni_ofrece_nada(client, propuesta):
+    reemplazar([certificado(1, caduca_en=hoy_peninsular() - timedelta(days=1))])
+    propuesta(404, nif=NIF)
+
+
+def test_sin_certificado_no_hay_ens_ni_domicilio(gana, propuesta):
+    gana("E-1", "SAP")
+    p = propuesta(nif=NIF)
+    assert (p["certificaciones"], p["domicilio"]) == ([], None)
 
 
 def test_hay_que_dar_la_empresa_o_el_nif_y_no_los_dos(empresa_id, propuesta):
