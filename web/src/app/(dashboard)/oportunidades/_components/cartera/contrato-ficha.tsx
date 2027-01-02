@@ -155,13 +155,11 @@ function VidaDelContrato({ contrato, hoy }: { contrato: ContratoCartera; hoy: st
   const terminado = haTerminado(contrato, hoy);
   const concurso = relicitacionDe(contrato, hoy);
   const enMarcha = contrato.renovacion_pursuit_id != null;
+  // Sin fecha de inicio solo consta que empezó si ya ha terminado; si no, no se sabe.
+  const empezado = inicio ? inicio <= hoy : terminado;
   return (
     <ol aria-label="Vida del contrato" className="mt-6 grid grid-cols-3">
-      <Paso
-        titulo={inicio && inicio > hoy ? "Empieza" : "Empezó"}
-        estado={inicio && inicio > hoy ? "luego" : "hecho"}
-        sigue
-      >
+      <Paso titulo={empezado ? "Empezó" : inicio ? "Empieza" : "Inicio"} estado={empezado ? "hecho" : "luego"} sigue>
         {inicio ? fechaCorta(inicio) : "Sin fecha"}
       </Paso>
       <Paso

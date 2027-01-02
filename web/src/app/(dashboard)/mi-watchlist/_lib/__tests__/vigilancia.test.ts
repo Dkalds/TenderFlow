@@ -6,6 +6,7 @@ import type { ApiRule } from "../../_hooks/watchlist-rule-types";
 import {
   criteriosExtra,
   cuantosCambios,
+  deQuienSon,
   fraseDeVigilancia,
   hazDeRegla,
   origenDe,
@@ -33,6 +34,20 @@ const ids = (lista: { id_externo: string }[]) => lista.map((r) => r.id_externo);
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-02-01T10:00:00Z") });
+});
+
+it.each([
+  [["adjudicado"], " en lo que sigues"],
+  [["pursuit", "pursuit"], " de tu equipo"],
+  [["adjudicado", "pursuit"], " en lo que sigues y en tu equipo"],
+  [[], " en lo que sigues"],
+])("de quién son los cambios %j:%s", (subtipos, dicho) => {
+  expect(
+    deQuienSon(
+      subtipos.map((subtipo) => ({ subtipo })),
+      " en lo que sigues",
+    ),
+  ).toBe(dicho);
 });
 
 describe("lo que espera por ti", () => {

@@ -32,12 +32,14 @@ function Pieza({
   onElegir: () => void;
 }) {
   const nombre = nombreBloque(bloque);
+  const varias = bloque.ofertas.length > 1;
+  const conDosLineas = bloque.alto >= ALTO_DOS_LINEAS;
   return (
     <li className="w-full flex-none px-0.75 pt-0.75 md:px-1.5" ref={medidas({ height: `${bloque.alto}%` })}>
       <button
         type="button"
         aria-pressed={activo}
-        aria-label={`${nombre}, ${horas(bloque.horas)}, cierra ${cierra(bloque.dias)}. ${quien}`}
+        aria-label={`${nombre}, ${horas(bloque.horas)}, ${varias ? "la primera " : ""}cierra ${cierra(bloque.dias)}. ${quien}`}
         onClick={onElegir}
         className={cn(
           "text-tf-micro md:text-tf-body flex size-full flex-col justify-center overflow-hidden rounded-md px-0.5 text-center hover:brightness-110 md:px-3 md:text-left",
@@ -45,10 +47,19 @@ function Pieza({
           activo && "ring-3 ring-current ring-inset",
         )}
       >
-        <span className="w-full truncate font-semibold">{nombre}</span>
-        {bloque.alto >= ALTO_DOS_LINEAS ? (
+        {/* En móvil la segunda línea es para el nombre: en una, todos eran «Ayuntamiento de…». */}
+        <span
+          className={cn(
+            "w-full truncate font-semibold",
+            conDosLineas && "max-md:line-clamp-2 max-md:whitespace-normal",
+          )}
+        >
+          {nombre}
+        </span>
+        {conDosLineas ? (
           <span className="tf-tnum w-full truncate max-md:hidden">
-            {formatNumber(bloque.horas)} h · {cierra(bloque.dias)}
+            {formatNumber(bloque.horas)} h · {varias ? "la primera, " : ""}
+            {cierra(bloque.dias)}
           </span>
         ) : null}
       </button>
@@ -124,7 +135,14 @@ export function Cubos({
                   <Pieza
                     key={bloque.clave}
                     bloque={bloque}
-                    quien={user_id == null ? "No la lleva nadie" : `La lleva ${nombre}`}
+                    // De varias, las tareas: alguna puede llevarla otra persona.
+                    quien={
+                      bloque.ofertas.length > 1
+                        ? `Sus tareas ${user_id == null ? "no son de nadie" : `son de ${nombre}`}`
+                        : user_id == null
+                          ? "No la lleva nadie"
+                          : `La lleva ${nombre}`
+                    }
                     activo={bloque.clave === elegido}
                     onElegir={() => onElegir(bloque.clave)}
                   />

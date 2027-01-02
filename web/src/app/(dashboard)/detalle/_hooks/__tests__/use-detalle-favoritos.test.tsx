@@ -5,7 +5,10 @@ import { watchlistKeys } from "@/lib/query-keys";
 import { conProveedores } from "@/test/proveedores";
 import { crearQueryClientDePrueba } from "@/test/query-client";
 import { escrituras, respuesta, servir } from "@/test/respuesta-api";
+import { toast } from "@/lib/toast";
 import { useDetalleFavoritos } from "../use-detalle-favoritos";
+
+vi.mock("@/lib/toast", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
 
 const CLAVE = "lsap:v1:detalle_watchlist";
 const pendientes = () => JSON.parse(window.localStorage.getItem(CLAVE) ?? "null");
@@ -24,6 +27,33 @@ function montar(guardados: string[], contestar: (idExterno: string) => unknown) 
 }
 
 beforeEach(() => window.localStorage.clear());
+
+it("la «S» lo dice, con el título, y «Deshacer» la devuelve a como estaba", async () => {
+  const api = servir((_url, metodo, init) =>
+    metodo === "POST" ? JSON.parse(String(init?.body)) : metodo === "GET" ? { items: [] } : {},
+  );
+  const client = crearQueryClientDePrueba();
+  const { result } = renderHook(() => useDetalleFavoritos(), { wrapper: conProveedores(client) });
+  // Sin la lista no se sabe si ya la seguías, y deshacer la quitaría con su nota: no se ofrece.
+  act(() => result.current.toggleFavorite("EXP-0"));
+  expect(toast).toHaveBeenCalledExactlyOnceWith("Añadida a seguimiento", { description: undefined });
+  await waitFor(() => expect(escrituras(api)).toEqual([alta("EXP-0")]));
+  await waitFor(() => expect(client.getQueryData(watchlistKeys.items)).toBeDefined());
+  vi.mocked(toast).mockClear();
+  api.mockClear();
+
+  act(() => result.current.toggleFavorite("EXP-1", "Soporte SAP"));
+  expect(toast).toHaveBeenCalledExactlyOnceWith(
+    "Añadida a seguimiento",
+    expect.objectContaining({ description: "Soporte SAP" }),
+  );
+  await waitFor(() => expect(escrituras(api)).toEqual([alta("EXP-1")]));
+
+  const { action } = vi.mocked(toast).mock.calls[0][1] as unknown as { action: { onClick: () => void } };
+  act(() => action.onClick());
+  await waitFor(() => expect(escrituras(api)).toHaveLength(2));
+  expect(escrituras(api)[1].slice(0, 2)).toEqual(["DELETE", "/api/v1/watchlist/items/EXP-1"]);
+});
 
 it("si falla la petición no pierde ningún favorito", async () => {
   const { altas, invalidar } = montar(["EXP-1", "EXP-2"], () => {

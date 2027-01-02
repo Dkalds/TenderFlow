@@ -8,7 +8,7 @@ import { ETIQUETA_CAMPO, Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Schemas } from "@/lib/api-types";
-import { formatFechaExpediente as fecha, formatNumber } from "@/lib/utils";
+import { cn, formatFechaExpediente as fecha, formatNumber } from "@/lib/utils";
 import { useCargaEquipo } from "../_hooks/use-carga-equipo";
 import { CapacidadSemanal } from "./capacidad-semanal";
 import { DisponibilidadPersona } from "./disponibilidad-persona";
@@ -35,19 +35,25 @@ export function CapacidadOferta({ organizationId }: { organizationId: number }) 
   );
 }
 
-function FechasPlan({ tramo }: { tramo: Schemas["TramoOferta"] }) {
+function FechasPlan({ tramo, aviso }: { tramo: Schemas["TramoOferta"]; aviso?: string | null }) {
+  const avisos = [aviso, tramo.sin_cabida && `${formatNumber(tramo.sin_cabida)} h sin encajar`].filter(Boolean);
   return (
     <>
       {tramo.inicio &&
         (tramo.inicio === tramo.fin ? fecha(tramo.inicio) : `${fecha(tramo.inicio)} – ${fecha(tramo.fin)}`)}
-      {tramo.conflicto && (
-        <span className="text-warning block font-medium">
-          {tramo.conflicto}
-          {tramo.sin_cabida ? ` · ${formatNumber(tramo.sin_cabida)} h sin encajar` : ""}
-        </span>
-      )}
+      {avisos.length > 0 && <span className="text-warning block font-medium">{avisos.join(" · ")}</span>}
     </>
   );
+}
+
+/** Por lo que les pasa, y lo que no tiene problema, al final: dicho en cada fila, el mismo aviso salía ocho veces. */
+function porConflicto(tareas: Schemas["PlanCapacidad"]["tareas"]) {
+  const conflictos = new Set(tareas.map(({ conflicto }) => conflicto ?? ""));
+  if (conflictos.delete("")) conflictos.add("");
+  return [...conflictos].map((rotulo) => ({
+    rotulo,
+    suyas: tareas.filter(({ conflicto }) => (conflicto ?? "") === rotulo),
+  }));
 }
 
 /** Una parte del plan: hoja propia en Dirección, apartado con filete dentro de la oferta. */
@@ -206,7 +212,7 @@ export function PlanEquipo({
             ) : vista.simulacion ? (
               <p role="status" className="text-tf-body">
                 Oferta simulada para {persona.nombre} · {formatNumber(vista.simulacion.horas)} h.{" "}
-                <FechasPlan tramo={vista.simulacion} />
+                <FechasPlan tramo={vista.simulacion} aviso={vista.simulacion.conflicto} />
               </p>
             ) : null}
           </form>
@@ -217,39 +223,46 @@ export function PlanEquipo({
         {plan.tareas.length === 0 ? (
           <p className="text-tf-body text-muted-foreground">Sin tareas abiertas en ofertas pendientes de presentar.</p>
         ) : (
-          <ul className="divide-divider-subtle -my-2.5 divide-y">
-            {plan.tareas.map((t) => (
-              <li
-                key={t.tarea_id}
-                className="grid gap-x-6 gap-y-1 py-2.5 md:grid-cols-[minmax(0,1fr)_auto] md:items-baseline"
-              >
-                <div className="min-w-0">
-                  <Link
-                    className="text-tf-body hover:text-primary block font-medium hover:underline"
-                    href={`/oportunidades/${t.pursuit_id}#tareas-oferta`}
+          porConflicto(plan.tareas).map(({ rotulo, suyas }) => (
+            <div key={rotulo}>
+              <h3 className={cn("text-tf-body font-semibold", rotulo && "text-warning")}>
+                {rotulo || "Planificadas"} <span className="tf-tnum font-normal">({formatNumber(suyas.length)})</span>
+              </h3>
+              <ul className="divide-divider-subtle divide-y">
+                {suyas.map((t) => (
+                  <li
+                    key={t.tarea_id}
+                    className="grid gap-x-6 gap-y-1 py-2.5 md:grid-cols-[minmax(0,1fr)_auto] md:items-baseline"
                   >
-                    {t.titulo}{" "}
-                    {t.oportunidad && <span className="text-muted-foreground font-normal">· {t.oportunidad}</span>}
-                  </Link>
-                  {/* Sin nadie asignado no se escribe aquí: lo dice el conflicto, a la derecha. */}
-                  <p className="tf-tnum text-tf-meta text-muted-foreground mt-0.5">
-                    {[
-                      t.user_id != null &&
-                        (plan.personas.find((p) => p.user_id === t.user_id)?.nombre ?? "Sin asignación activa"),
-                      t.horas != null && `${formatNumber(t.horas)} h`,
-                      t.limite && `Límite: ${fecha(t.limite)}`,
-                      t.cierre && `Cierre: ${fecha(t.cierre)}`,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                </div>
-                <div className="tf-tnum text-tf-meta md:text-right">
-                  <FechasPlan tramo={t} />
-                </div>
-              </li>
-            ))}
-          </ul>
+                    <div className="min-w-0">
+                      <Link
+                        className="text-tf-body hover:text-primary block font-medium hover:underline"
+                        href={`/oportunidades/${t.pursuit_id}#tareas-oferta`}
+                      >
+                        {t.titulo}{" "}
+                        {t.oportunidad && <span className="text-muted-foreground font-normal">· {t.oportunidad}</span>}
+                      </Link>
+                      {/* Sin nadie asignado no se escribe aquí: lo dice el rótulo del grupo. */}
+                      <p className="tf-tnum text-tf-meta text-muted-foreground mt-0.5">
+                        {[
+                          t.user_id != null &&
+                            (plan.personas.find((p) => p.user_id === t.user_id)?.nombre ?? "Sin asignación activa"),
+                          t.horas != null && `${formatNumber(t.horas)} h`,
+                          t.limite && `Límite: ${fecha(t.limite)}`,
+                          t.cierre && `Cierre: ${fecha(t.cierre)}`,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                    </div>
+                    <div className="tf-tnum text-tf-meta md:text-right">
+                      <FechasPlan tramo={t} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))
         )}
       </Apartado>
     </>

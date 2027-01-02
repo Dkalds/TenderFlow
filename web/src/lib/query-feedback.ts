@@ -189,6 +189,17 @@ export function esErrorTransitorio(error: unknown): boolean {
   return error instanceof Error && esFalloDeRed(error);
 }
 
+/**
+ * Un 500 con `type` lo contesta la propia API: está en pie y ha fallado, así que no hay arranque
+ * en frío que esperar. Un reintento por si fue puntual; con los cuatro, el error tardaba 15 s en
+ * verse. Sin `type` es el proxy de Next, que contesta 500 cuando la API no responde.
+ */
+export const haFalladoLaApi = (error: unknown) =>
+  error instanceof ApiError && error.status === 500 && error.tipo !== undefined;
+
+/** No llegó a contestar: lo que se cuenta es eso, y no lo que dijo. */
+const sinRespuesta = (error: unknown) => esErrorTransitorio(error) && !haFalladoLaApi(error);
+
 /** Reintentos máximos para un error transitorio (5 intentos en total). */
 export const MAX_REINTENTOS_TRANSITORIOS = 4;
 const RETRASO_BASE_MS = 1000;
@@ -210,7 +221,7 @@ const RETRASO_MAX_MS = 8000;
  * de spinner del que la política dice presupuestar antes de rendirse y avisar.
  */
 export function debeReintentar(failureCount: number, error: unknown): boolean {
-  return esErrorTransitorio(error) && failureCount < MAX_REINTENTOS_TRANSITORIOS;
+  return esErrorTransitorio(error) && failureCount < (haFalladoLaApi(error) ? 1 : MAX_REINTENTOS_TRANSITORIOS);
 }
 
 /**
@@ -245,12 +256,12 @@ const incidentes = new Map<string, IncidenteAbierto>();
 
 /**
  * Clave de agrupación. Dos 404 de endpoints distintos son dos problemas
- * distintos y siguen avisando por separado; en cambio todo lo transitorio cae
- * en el mismo cubo, porque en un arranque en frío la causa es una sola por
- * mucho que la reporten varias peticiones.
+ * distintos y siguen avisando por separado; en cambio todo lo que se queda sin
+ * respuesta cae en el mismo cubo, porque en un arranque en frío la causa es una
+ * sola por mucho que la reporten varias peticiones.
  */
 function claveDeIncidente(error: unknown, titulo: string): string {
-  if (esErrorTransitorio(error)) return `${titulo}|sin-respuesta`;
+  if (sinRespuesta(error)) return `${titulo}|sin-respuesta`;
   if (error instanceof ApiError) return `${titulo}|api-${error.status}|${error.message}`;
   return `${titulo}|${getErrorMessage(error)}`;
 }
@@ -285,7 +296,7 @@ export function reiniciarAgrupacionDeAvisos(): void {
  * mensaje describe lo que pasó, no lo que va a pasar.
  */
 function descripcionDeIncidente(error: unknown, veces: number): string {
-  const base = esErrorTransitorio(error)
+  const base = sinRespuesta(error)
     ? "No hubo respuesta tras varios reintentos. Vuelve a intentarlo en unos segundos."
     : getErrorMessage(error);
   return veces > 1 ? `${base} (${veces} peticiones afectadas)` : base;
@@ -293,7 +304,7 @@ function descripcionDeIncidente(error: unknown, veces: number): string {
 
 export function notifyQueryError(error: unknown, meta?: QueryFeedbackMeta): void {
   if (meta?.silent || isAuthError(error)) return;
-  const titulo = meta?.errorTitle ?? (esErrorTransitorio(error) ? "El servidor no responde" : "Error al cargar datos");
+  const titulo = meta?.errorTitle ?? (sinRespuesta(error) ? "El servidor no responde" : "Error al cargar datos");
   const clave = claveDeIncidente(error, titulo);
   toast.error(titulo, {
     // `id` estable por causa: Sonner reemplaza el toast existente en vez de
