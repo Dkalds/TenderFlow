@@ -138,7 +138,11 @@ export const FilaEnPlazo = memo(function FilaEnPlazo({
               // La parada del tabulador es la fila.
               tabIndex={-1}
               // Y el foco, también: Intro, Espacio y las flechas son suyos.
-              onFocus={(event) => event.currentTarget.closest("tr")?.focus({ preventScroll: true })}
+              onFocus={(event) => {
+                // Sin esto la pista se abriría con el foco ya en la fila, y el primer Esc la cerraría a ella.
+                event.preventDefault();
+                event.currentTarget.closest("tr")?.focus({ preventScroll: true });
+              }}
               onClick={(event) => {
                 if (esDelNavegador(event)) event.stopPropagation();
                 else event.preventDefault();

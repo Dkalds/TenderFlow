@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { useEtiquetas } from "@/hooks/use-etiquetas";
 import { cn } from "@/lib/utils";
@@ -46,17 +46,17 @@ const claveDe = ({ de, fuera }: Trozo) => `${de}-${fuera ?? false}`;
 function useAnchoDelTitular() {
   const h1 = useRef<HTMLHeadingElement>(null);
   const [ancho, setAncho] = useState(440);
-  useLayoutEffect(() => {
-    const titular = h1.current!;
-    const medir = () => {
-      const letra = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
-      if (titular.clientWidth) setAncho(titular.clientWidth / letra);
-    };
-    medir();
-    const observador = new ResizeObserver(medir);
-    observador.observe(titular);
-    return () => observador.disconnect();
+  const medir = useCallback(() => {
+    const letra = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+    if (h1.current?.clientWidth) setAncho(h1.current.clientWidth / letra);
   }, []);
+  // En cada pintado: el observador avisa después, y la tabla bajaría un instante al salir las vistas al lado.
+  useLayoutEffect(medir);
+  useLayoutEffect(() => {
+    const observador = new ResizeObserver(medir);
+    observador.observe(h1.current!);
+    return () => observador.disconnect();
+  }, [medir]);
   return { h1, ancho };
 }
 

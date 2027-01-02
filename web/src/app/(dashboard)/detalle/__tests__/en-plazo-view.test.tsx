@@ -542,6 +542,17 @@ describe("EnPlazoView: filtrar", () => {
     expect(h1).toHaveTextContent("«campus»");
   });
 
+  it("cuando salen las vistas al lado, el titular se recorta a la vez y no un instante después", async () => {
+    Object.defineProperty(HTMLHeadingElement.prototype, "clientWidth", {
+      configurable: true,
+      // Esta vista no sale hasta que se sabe qué Score hay.
+      get: () => (screen.queryByRole("button", { name: /^Score de [567][05] o más/ }) ? 300 : 2000),
+    });
+    pintar("?tecnologia=SAP&ccaa=Madrid&importe_min=1000&score_min=1&cierre_hasta=2099-01-01");
+    // El `ResizeObserver` de estas pruebas no avisa: el recorte sale del mismo pintado.
+    await titular(/^\d+ licitaci.* y \d más$/);
+  });
+
   it("arrastrando sobre el reparto se ve el resultado antes de soltar; pulsar un tramo se queda con él", async () => {
     const enUrl = pintar();
     await titular(/^3 /);
@@ -1056,6 +1067,23 @@ describe("EnPlazoView: ordenar, agrupar y columnas", () => {
       expect(columnas()).toHaveLength(5);
     });
 
+    it.each([
+      ["una que ya no existe", "ccaa,ya_no_existe,importe", ["Comunidad"]],
+      [
+        "las que hoy son de entrada",
+        "tecnologia,ccaa,importe,cierre,score",
+        ["Tecnología", "Comunidad", "Cierre", "Score"],
+      ],
+    ])("se siguen recordando aunque las guardadas traigan %s", async (_caso, abiertas, quedan) => {
+      localStorage.setItem("lsap:v1:columnas", JSON.stringify({ abiertas }));
+      pintar();
+      await titular(/^3 /);
+      await ocultar("Importe");
+      volverAEntrar();
+      await titular(/^3 /);
+      expect(columnas()).toEqual(quedan.map((nombre) => `Menú de ${nombre}`));
+    });
+
     it("«Marcos y SDA» no las borra, y al quitarla vuelven", async () => {
       items = [...ITEMS, licitacion({ id_externo: "s1", titulo: "SDA de nube", sistema_contratacion: "sda" })];
       pintar();
@@ -1260,9 +1288,11 @@ describe("EnPlazoView: fichas, selección y exportar", () => {
 
     fireEvent.click(enlace);
     expect(await screen.findByRole("complementary", { name: "Inspector" })).toHaveTextContent(REDES);
-    // Pulsarlo le da el foco, y las teclas son de la fila.
-    enlace.focus();
+    // Pulsarlo le da el foco, y las teclas son de la fila. Su pista no se queda abierta: el primer Esc sería para ella.
+    fireEvent.pointerDown(enlace);
+    act(() => enlace.focus());
     expect(filaDe("Redes")).toHaveFocus();
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 
   it("al pasar a las cerradas se anuncia cuántas hay, y no que lo marcado ya no está", async () => {

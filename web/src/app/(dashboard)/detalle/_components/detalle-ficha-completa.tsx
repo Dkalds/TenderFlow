@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight, ExternalLink } from "lucide-react";
 import { PanelError, PanelLoading } from "@/components/console/panel";
 import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
@@ -81,11 +82,13 @@ export function DetalleFichaCompleta({
 }) {
   const { posicion, anterior, siguiente } = pasos;
   const anuncio = urlHttp(licitacion?.url);
+  const ficha = useRef<HTMLDivElement>(null);
   return (
     <div
+      ref={ficha}
       role="region"
       aria-label="Ficha completa de la licitación"
-      // Recibe el foco al abrirse: la fila que lo tenía ya no está.
+      // Recibe el foco al abrirse, que la fila que lo tenía ya no está, y al reintentar, que se va el botón.
       data-ficha-completa=""
       tabIndex={-1}
       className="flex min-h-0 min-w-0 flex-1 flex-col focus-visible:-outline-offset-2!"
@@ -122,7 +125,14 @@ export function DetalleFichaCompleta({
           <DetalleFichaCuerpo key={licitacion.id_externo} licitacion={licitacion} />
         ) : error ? (
           <div className="mx-auto max-w-[640px] px-4 py-8">
-            <PanelError title="No se pudo cargar la licitación" error={error} onRetry={onReintentar} />
+            <PanelError
+              title="No se pudo cargar la licitación"
+              error={error}
+              onRetry={() => {
+                ficha.current?.focus();
+                onReintentar();
+              }}
+            />
           </div>
         ) : (
           // El alto de la cabecera y de la tira de cifras: la ficha no salta

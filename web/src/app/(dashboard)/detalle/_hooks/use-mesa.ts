@@ -162,6 +162,8 @@ export function useMesa(): Mesa {
     },
     [setParams, hoja],
   );
+  /** Las que han sido las propias en esta visita: «Atrás» trae las de antes, que no son las últimas. */
+  const propias = useRef(new Set<string>());
   const cambiar = useCallback(
     (parcial: Partial<Estado>) => {
       probar(null);
@@ -173,7 +175,8 @@ export function useMesa(): Mesa {
       setPasos(({ antes }) => ({ antes: [...antes, { vista: previo, suyas }].slice(-PASOS), despues: [] }));
       // Solo las que se eligen partiendo de las propias: las de una vista guardada o un enlace son de ellos,
       // y retocarlas no borra las de uno.
-      if (parcial.columnas && !parcial.filtros && previo.cols === (suyas[plazo] ?? null))
+      propias.current.add(`${plazo} ${suyas[plazo] ?? null}`);
+      if (parcial.columnas && !parcial.filtros && propias.current.has(`${plazo} ${previo.cols}`))
         recordarColumnas(plazo, siguiente.cols);
       ir(siguiente, parcial.filtros != null);
     },

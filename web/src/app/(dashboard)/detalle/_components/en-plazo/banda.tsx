@@ -116,7 +116,7 @@ function BotonIcono({
   );
 }
 
-const Filete = () => <span aria-hidden="true" className="bg-rail-line mx-1 h-5 w-px flex-none @max-5xl/banda:hidden" />;
+const Filete = () => <span aria-hidden="true" className="bg-rail-line mx-1 h-5 w-px flex-none @max-6xl/banda:hidden" />;
 
 /** Un mando de la fila. Con la ficha al lado o en una tableta queda su icono, y así es una sola fila. */
 function Mando({
@@ -130,19 +130,17 @@ function Mando({
   const [aLaVista, setALaVista] = useState(false);
   return (
     <Tooltip onOpenChange={(abre) => abre && setALaVista(texto.current!.offsetWidth > 1)}>
+      {/* En un `span`, como en `BotonIcono`. */}
       <TooltipTrigger asChild>
-        <Button
-          variant="ghost"
-          size="sm"
-          className={cn("md:h-8 @max-5xl/banda:w-8 @max-5xl/banda:px-0", className)}
-          {...props}
-        >
-          <Icono aria-hidden="true" />
-          <span ref={texto} className="flex items-center gap-1.5 @max-5xl/banda:sr-only">
-            {nombre}
-            {menu && <ChevronDown aria-hidden="true" />}
-          </span>
-        </Button>
+        <span className={cn("inline-flex", className)}>
+          <Button variant="ghost" size="sm" className="md:h-8 @max-6xl/banda:w-8 @max-6xl/banda:px-0" {...props}>
+            <Icono aria-hidden="true" />
+            <span ref={texto} className="flex items-center gap-1.5 @max-6xl/banda:sr-only">
+              {nombre}
+              {menu && <ChevronDown aria-hidden="true" />}
+            </span>
+          </Button>
+        </span>
       </TooltipTrigger>
       {/* Con el nombre a la vista sobra. */}
       <TooltipContent className={cn(aLaVista && "hidden")}>{nombre}</TooltipContent>
@@ -179,7 +177,7 @@ export function Banda({
           </span>
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-1 px-4 pb-2.5 md:px-6 md:pb-3 @max-5xl/banda:gap-0">
+      <div className="flex flex-wrap items-center gap-1 px-4 pb-2.5 md:px-6 md:pb-3 @max-6xl/banda:gap-0">
         <ElegirPlazo mesa={mesa} className="mr-2 max-md:hidden" />
         <CampoFrase mesa={mesa} />
         <div className="contents max-md:hidden">
