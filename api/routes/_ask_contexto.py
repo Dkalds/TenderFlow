@@ -10,9 +10,13 @@ from collections.abc import Collection
 from typing import Any
 
 from api.routes._ask_schemas import AskRequest
+from config.settings import settings
+from db.connection import techo_de_sentencia
 from llm.prompts import ChatMessage, PromptMode
 from observability.logging import get_logger
 from services.investigador.consulta import Filtro
+from shared.dates import hoy_peninsular
+from shared.dto import Ficha
 
 log = get_logger(__name__)
 
@@ -79,6 +83,22 @@ def _retrieve_docs(
     except Exception as exc:
         log.warning("ask.retrieve_docs_failed", error=str(exc))
         raise _RecuperacionFallida from exc
+
+
+def _contexto_de_la_ficha(
+    ficha: Ficha, question: str, top_k: int
+) -> tuple[list[dict[str, Any]], str, bool]:
+    """Los contratos de una ficha, sus cifras y si la consulta **falló**."""
+    from services.investigador.contexto_ficha import contexto_de_ficha
+
+    try:
+        # El mismo techo que la lista: son sus consultas.
+        with techo_de_sentencia(settings.API_ANALYTICS_STATEMENT_TIMEOUT_MS or 15_000):
+            docs, cifras = contexto_de_ficha(ficha, question, hoy=hoy_peninsular(), top_k=top_k)
+    except Exception:
+        log.warning("ask.contexto_de_ficha_failed", exc_info=True)
+        return [], "", True
+    return docs, cifras, False
 
 
 def _fuentes_documentos(docs: list[dict[str, Any]]) -> list[dict[str, object]]:

@@ -8265,6 +8265,8 @@ export interface components {
              * @description Fecha de publicación hasta (YYYY-MM-DD)
              */
             fecha_hasta?: string | null;
+            /** @description Los filtros de una respuesta de `/investigador/preguntar`: el contexto y las cifras salen de esos contratos, los mismos que enseña la lista, y no de buscar la pregunta. Manda sobre el resto de filtros. Solo aplica sin id_externo/ids_externos. */
+            ficha?: components["schemas"]["Ficha"] | null;
             /**
              * Force
              * @description Salta la caché de respuestas y vuelve a preguntar al proveedor. Consume presupuesto: es para cuando la respuesta cacheada se sospecha mala, no el modo por defecto.

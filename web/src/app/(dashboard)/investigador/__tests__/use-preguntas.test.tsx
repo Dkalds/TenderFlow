@@ -296,6 +296,31 @@ describe("corregir", () => {
   });
 });
 
+describe("el asistente", () => {
+  it("responde de los contratos en pantalla: con sus filtros, también los corregidos, y no con el ámbito", async () => {
+    const { result } = montar();
+    await preguntar(result, "SAP en defensa");
+    act(() => result.current.abrirAsistente());
+    expect(useAsistente.getState().opciones.extras).toEqual({ ficha: DEFENSA });
+    expect(result.current.corpus).toEqual({ ficha: DEFENSA });
+
+    // Abierto, sigue a la pantalla sin volver a abrirlo.
+    act(() => result.current.preguntas.corregir({ tecnologias: ["SAP"] }));
+    await waitFor(() => expect(useAsistente.getState().opciones.extras).toEqual({ ficha: { tecnologias: ["SAP"] } }));
+  });
+
+  it("sin filtros, o con la lista de palabras, responde de todas", async () => {
+    const { result } = montar();
+    await preguntar(result, "SAP en defensa");
+    act(() => result.current.preguntas.corregir({}));
+    await waitFor(() => expect(result.current.corpus).not.toHaveProperty("ficha"));
+
+    act(() => result.current.preguntas.comoPalabras());
+    await waitFor(() => expect(result.current.preguntas.modo).toBe("palabras"));
+    expect(result.current.corpus).not.toHaveProperty("ficha");
+  });
+});
+
 describe("la dirección", () => {
   it("al recargar una ficha corregida no pasa por la IA", async () => {
     const ficha = encodeURIComponent(JSON.stringify({ tecnologias: ["SAP"] }));

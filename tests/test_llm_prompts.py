@@ -326,6 +326,13 @@ def test_build_messages_pone_las_cifras_delante_y_dentro_del_recinto() -> None:
     assert "DATOS CALCULADOS" not in sin_cifras
 
 
+def test_build_messages_sin_expedientes_y_con_cifras_responde_con_ellas() -> None:
+    """«Ninguno lo cumple» es una respuesta de la base, no una falta de contexto."""
+    system, messages = build_messages("¿Cuántos hay?", [], [], datos_calculados="- Son: 0")
+    assert system == build_system_prompt("general", has_corpus_context=True)
+    assert "- Son: 0\n\nMUESTRA DE EXPEDIENTES\n\n(ninguno)" in messages[-1]["content"]
+
+
 def test_build_messages_without_docs_uses_no_corpus_prompt() -> None:
     system, messages = build_messages("¿Qué es un PCAP?", [], [])
     assert "no se basa en el corpus" in system

@@ -46,6 +46,7 @@ from fastapi.responses import StreamingResponse
 from api.concurrency import run_db, run_io, run_ml
 from api.identidad import id_vigente, resolver_id_externo
 from api.routes._ask_contexto import (
+    _contexto_de_la_ficha,
     _fuentes_documentos,
     _fuentes_organizacion,
     _huella_contexto,
@@ -173,35 +174,42 @@ async def _preparar_contexto_y_eventos_ask(
     organizacion_citas: int | None,
 ) -> _ContextoPreparadoAsk:
     """Fase 1 de ``_stream_ask``: recuperación del contexto y pre-eventos SSE."""
-    # Con la búsqueda por significado, codificar la pregunta es lo único que va
-    # al pool de modelos (dos huecos); las consultas, al de la BD, como en
-    # ``/search/semantic``.
-    if semantica and not request.expedientes():
-        from services.investigador.busqueda import codificar_pregunta
-
-        await run_ml(
-            codificar_pregunta,
-            request.question,
-            interpretar_filtros=request.interpretar,
-            omitir=request.omitir,
-        )
-    docs, mode, declarados, recuperacion_fallida = await run_db(
-        _prepare_ask_context, request, semantica
-    )
     datos_calculados = ""
-    if mode == "general" and docs:
-        from services.investigador.cifras import cifras_para_ask
-
-        datos_calculados = await run_db(
-            cifras_para_ask,
-            request.question,
-            ccaa=request.ccaa,
-            tecnologia=request.tecnologia,
-            fecha_desde=request.fecha_desde,
-            fecha_hasta=request.fecha_hasta,
-            interpretar=request.interpretar,
-            omitir=request.omitir,
+    if request.ficha is not None and not request.expedientes():
+        mode: PromptMode = "general"
+        declarados: list[_EventoAsk] = []
+        docs, datos_calculados, recuperacion_fallida = await run_db(
+            _contexto_de_la_ficha, request.ficha, request.question, request.top_k
         )
+    else:
+        # Con la búsqueda por significado, codificar la pregunta es lo único que va
+        # al pool de modelos (dos huecos); las consultas, al de la BD, como en
+        # ``/search/semantic``.
+        if semantica and not request.expedientes():
+            from services.investigador.busqueda import codificar_pregunta
+
+            await run_ml(
+                codificar_pregunta,
+                request.question,
+                interpretar_filtros=request.interpretar,
+                omitir=request.omitir,
+            )
+        docs, mode, declarados, recuperacion_fallida = await run_db(
+            _prepare_ask_context, request, semantica
+        )
+        if mode == "general" and docs:
+            from services.investigador.cifras import cifras_para_ask
+
+            datos_calculados = await run_db(
+                cifras_para_ask,
+                request.question,
+                ccaa=request.ccaa,
+                tecnologia=request.tecnologia,
+                fecha_desde=request.fecha_desde,
+                fecha_hasta=request.fecha_hasta,
+                interpretar=request.interpretar,
+                omitir=request.omitir,
+            )
 
     history: list[ChatMessage] = [
         {"role": m.role, "content": m.content} for m in request.messages or []
@@ -284,7 +292,9 @@ async def _consultar_cache_ask(
     clave = llm_cache_key(
         modo=contexto.mode,
         modelo=request.model,
-        prompt_version=prompt_version(contexto.mode, has_corpus_context=bool(contexto.docs)),
+        prompt_version=prompt_version(
+            contexto.mode, has_corpus_context=bool(contexto.docs or contexto.datos_calculados)
+        ),
         contexto=_huella_contexto(
             request.question, contexto.history, contexto.docs, contexto.datos_calculados
         ),

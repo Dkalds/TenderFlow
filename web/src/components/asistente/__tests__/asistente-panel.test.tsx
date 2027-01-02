@@ -7,7 +7,7 @@ import { act, render, screen, fireEvent } from "@testing-library/react";
 import * as React from "react";
 import type { ChatTurn } from "@/hooks/use-ask";
 import { ApiError } from "@/lib/api-client";
-import { useAsistente } from "@/lib/asistente-store";
+import { useAsistente, type OpcionesAsistente } from "@/lib/asistente-store";
 
 const chatInicial = {
   messages: [] as ChatTurn[],
@@ -143,6 +143,16 @@ describe("AsistentePanel", { timeout: 30_000 }, () => {
     render(<AsistentePanel />);
     expect(screen.getByText("las licitaciones de tu ámbito")).toBeInTheDocument();
     expect(screen.queryByText("todas las licitaciones")).toBeNull();
+  });
+
+  it("desde una pregunta del Investigador dice de qué contratos responde y manda sus filtros", () => {
+    const opciones: OpcionesAsistente = { extras: { ficha: { tecnologias: ["SAP"] } } };
+    abrir({ contexto: { expedientes: [], origen: "investigador" }, opciones });
+    render(<AsistentePanel />);
+    expect(screen.getByText("los contratos de tu pregunta")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "¿Cuánto suma lo adjudicado?" }));
+    expect(send).toHaveBeenCalledWith("¿Cuánto suma lo adjudicado?", { ...opciones, idsExternos: [] });
   });
 
   it("quitar un expediente del alcance lo saca de la siguiente pregunta", () => {

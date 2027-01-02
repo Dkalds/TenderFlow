@@ -52,12 +52,13 @@ export interface ContextoAsistente {
 export interface OpcionesAsistente {
   model?: string;
   topK?: number;
-  /** Filtros del ámbito sobre el corpus (CCAA, tecnología, fechas). */
+  /** Filtros sobre el corpus: los del ámbito (CCAA, tecnología, fechas) o los de una pregunta. */
   extras?: OpcionesCorpus;
 }
 
 /** Sobre qué responde sin expedientes elegidos: decir «todas» con el ámbito aplicado sería falso. */
-export function alcanceDelCorpus({ ccaa, tecnologia, fecha_desde, fecha_hasta }: OpcionesCorpus = {}): string {
+export function alcanceDelCorpus({ ficha, ccaa, tecnologia, fecha_desde, fecha_hasta }: OpcionesCorpus = {}): string {
+  if (ficha) return "los contratos de tu pregunta";
   return ccaa?.length || tecnologia?.length || fecha_desde || fecha_hasta
     ? "las licitaciones de tu ámbito"
     : "todas las licitaciones";

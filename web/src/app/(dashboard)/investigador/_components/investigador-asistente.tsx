@@ -16,15 +16,15 @@
 import { X } from "lucide-react";
 import { ROTULO_DATO } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
-import type { FiltrosCorpus } from "@/lib/api-types";
+import type { OpcionesCorpus } from "@/lib/api-types";
 import { alcanceDelCorpus, MAX_EXPEDIENTES_ASISTENTE } from "@/lib/asistente-store";
 import type { ExpedienteMarcado } from "../_hooks/use-investigador";
 
 interface Props {
   /** La consulta que se buscó: se ofrece responderla tal cual. */
   consulta: string;
-  /** El ámbito que acota la búsqueda: también acota la respuesta. */
-  filtros: FiltrosCorpus;
+  /** El ámbito o los filtros de la pregunta: lo que acota la lista también acota la respuesta. */
+  corpus: OpcionesCorpus;
   seleccion: ExpedienteMarcado[];
   onPreguntar: (pregunta: string, opciones?: { nueva?: boolean }) => void;
   onQuitar: (id: string) => void;
@@ -32,7 +32,7 @@ interface Props {
   onAbrir: () => void;
 }
 
-export function InvestigadorAsistente({ consulta, filtros, seleccion, onPreguntar, onQuitar, onAbrir }: Props) {
+export function InvestigadorAsistente({ consulta, corpus, seleccion, onPreguntar, onQuitar, onAbrir }: Props) {
   return (
     <>
       <h2 className="text-tf-body font-semibold">
@@ -43,7 +43,7 @@ export function InvestigadorAsistente({ consulta, filtros, seleccion, onPregunta
       <div className="flex min-w-0 flex-1 basis-44 flex-wrap items-center gap-1.5">
         {seleccion.length === 0 && <span className={ROTULO_DATO}>Sobre</span>}
         {seleccion.length === 0 ? (
-          <span className="text-tf-meta text-muted-foreground">{alcanceDelCorpus(filtros)}</span>
+          <span className="text-tf-meta text-muted-foreground">{alcanceDelCorpus(corpus)}</span>
         ) : (
           seleccion.map((s) => (
             <Button

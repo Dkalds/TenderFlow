@@ -96,7 +96,7 @@ class Traduccion:
 
 
 #: Cómo se enseña lo que cumple los filtros, no qué contratos son.
-_FORMA = {"salida", "medida", "por_anio", "orden"}
+FORMA = {"salida", "medida", "por_anio", "orden"}
 _COMPRADOR = ("organos", "ministerio", "sector")
 
 #: Sobre la frase plegada. Lo que retoca lo que hay en pantalla aunque nombre contratos.
@@ -207,10 +207,10 @@ def traducir(pregunta: PreguntaIn, *, hoy: date) -> Traduccion:
     traduccion = _traducir_frase(PreguntaIn(frase=pregunta.frase), hoy)
     if traduccion.ficha is None:
         return traduccion
-    if traduccion.ficha.model_dump(exclude_defaults=True).keys() - _FORMA:
+    if traduccion.ficha.model_dump(exclude_defaults=True).keys() - FORMA:
         return replace(traduccion, otra_pregunta=True)
     # «¿Cuántos contratos son?»: no dice cuáles, así que son los que hay en pantalla.
-    dicho = {k: getattr(traduccion.ficha, k) for k in _FORMA}
+    dicho = {k: getattr(traduccion.ficha, k) for k in FORMA}
     return replace(traduccion, ficha=vigente.model_copy(update=dicho))
 
 
@@ -599,7 +599,7 @@ def responder(pregunta: PreguntaIn, traduccion: Traduccion, *, hoy: date) -> Res
 def _ejecutar(
     respuesta: RespuestaInvestigador, ficha: Ficha, pregunta: PreguntaIn, hoy: date
 ) -> None:
-    firmes = _firmes(ficha)
+    firmes = palabras_firmes(ficha)
     respuesta.sin_resolver = repo.nombres_sin_resolver(ficha)
     respuesta.organismos = repo.organismos_incluidos(ficha)
     if ficha.salida == "listado":
@@ -628,13 +628,15 @@ def dibujar(peticion: CribaIn, *, hoy: date) -> Criba:
     for paso in peticion.pasos:
         queda_ms = int((limite - time.monotonic()) * 1000)
         criba.pasos.append(
-            repo.contar(paso, _firmes(paso), hoy=hoy, plazo_ms=queda_ms) if queda_ms > 0 else None
+            repo.contar(paso, palabras_firmes(paso), hoy=hoy, plazo_ms=queda_ms)
+            if queda_ms > 0
+            else None
         )
     return criba
 
 
 def _dibujo(ficha: Ficha, hoy: date) -> Criba:
-    firmes = _firmes(ficha)
+    firmes = palabras_firmes(ficha)
     if ficha.salida in ("suma_presupuesto", "suma_adjudicado"):
         return repo.sumandos(ficha, firmes, hoy=hoy)
     if ficha.salida != "listado":
@@ -644,7 +646,7 @@ def _dibujo(ficha: Ficha, hoy: date) -> Criba:
     return repo.reparto(ficha, firmes, hoy=hoy)
 
 
-def _firmes(ficha: Ficha) -> dict[str, list[str]]:
+def palabras_firmes(ficha: Ficha) -> dict[str, list[str]]:
     """Por tecnología, las palabras del diccionario que no pueden ser otra cosa."""
     if not ficha.tecnologias:
         return {}
