@@ -113,9 +113,9 @@ Se activa una versión cuando se cumplen **todas**. La decisión la toma la revi
 | Modelo | Condición (todas) | De dónde sale |
 | --- | --- | --- |
 | `baja_model` | `mae_baseline − mae_p50 ≥ mae_p50_std_folds × MIN_IMPROVEMENT_OVER_FOLD_DISPERSION` (1.0) | `evaluar_promocion_predictiva` |
-| | mejora relativa en MAE ≥ 10 % (`MEJORA_MINIMA_RELATIVA`) | `baja_model.py`, RFC 20260611-2 |
+| | mediana centrada: `sobre_p50` y `bajo_p50` ≤ 0,55 | `baja_model.motivos_mediana` |
 | | colas del intervalo por lado: `fallo_*` ≤ 0,15 y `fallo_*_con_empates` ≥ 0,05 | `baja_model.motivos_cobertura` |
-| | con versión activa: `mejora_sobre_activa` > 0 en el mismo bloque de validación | `baja_model._comparar_con_activa` |
+| | con versión activa: `mejora_sobre_activa` ≥ 0 en el mismo bloque de validación | `baja_model._comparar_con_activa` |
 | `retencion_model` | `pr_auc − pr_auc_baseline ≥ pr_auc_std_folds × 1.0` (baseline = el mejor de prevalencia y antigüedad) | `evaluar_promocion_predictiva` |
 | | `pr_auc > prevalencia + 0,15` (`PR_AUC_MARGEN`) y `ece < ece_max`: 0,08 (`ECE_MAX`), o lo que un modelo bien calibrado solo supera 1 de cada 20 veces si la validación es pequeña (~0,14 con 106 filas) | `retencion_model.py`, RFC 20260611-2 |
 | | pares solo con la ventana de sucesión cerrada (`ventana_cerrada`) | `retencion_labels._corte_de_datos` |
@@ -124,6 +124,10 @@ Se activa una versión cuando se cumplen **todas**. La decisión la toma la revi
 
 Decisiones que siguen rigiendo:
 
+- **Sin mínimo relativo para la baja.** El RFC pedía batir al baseline un 10 % y el propietario lo
+  retiró el 2027-01-02. Validando solo con los contratos que de verdad se puntúan, v9 a v12 ganan
+  entre un 3,5 y un 4 %, unas cuatro veces su dispersión, y ninguna podía sustituir a la v8, que
+  acierta lo mismo y deja el 58 % de las bajas reales por encima de p50.
 - **No volver a la cobertura total del intervalo** (`cobertura_intervalo_80`, la del RFC): el
   28 % de las bajas de PLACSP son exactamente 0 y caen sobre `p10 = 0`, así que hasta el
   intervalo perfecto cubre más del 80 %. Por lo mismo, el offset conformal es uno por extremo.
@@ -199,7 +203,7 @@ revisión:
 | Activa la versión más nueva | Pasó su gate; se comparó con la activa y no es peor; la Release publica su sha256; carga con el código actual; es posterior a la activa y a toda versión retirada | `auto:gate_superado` |
 | Vuelve atrás: falla más | En ≥ 100 desenlaces reales, el baseline o la versión anterior habrían fallado menos: más de 3 errores estándar y más de un 5 % | `auto:empeora` |
 | Vuelve atrás: aprendió otra cosa | Su prevalencia de validación dista más de 0,20 (y de 3 errores estándar) de la última entrenada, que tiene ≥ 100 pares: la etiqueta cambió | `auto:objetivo_cambiado` |
-| Vuelve atrás: no se puede servir | Layout de features distinto, librerías incompatibles, o la Release se lee y no publica su artefacto | `auto:no_servible` |
+| Vuelve atrás: no se puede servir | El código retiró o reordenó alguna de sus features (añadir una no la invalida), librerías incompatibles, o la Release se lee y no publica su artefacto | `auto:no_servible` |
 
 - **A dónde vuelve.** A la versión anterior que llegó a servir y está publicada; si no hay, al
   baseline. Que sirvió lo dice `metrics_json.activaciones`, que se anota desde el 2026-12-26: a una
